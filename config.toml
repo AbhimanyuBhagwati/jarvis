@@ -26,6 +26,16 @@ max_steps = 8
 # Where markdown notes live (Obsidian-compatible plain files).
 notes_dir = "~/Documents/JarvisNotes"
 
+# Music backend: "ytmusic" (YouTube Music in browser) or "apple".
+music = "ytmusic"
+
+# Used for local event suggestions (jarvis suggest). Leave empty to skip.
+city = ""
+
+# Weekly suggestions (movies, shows, events): weekday 0=Sun..6=Sat, and hour.
+suggest_weekday = 5
+suggest_hour = 17
+
 # Morning digest: seed topics for scoring (memory facts are blended in
 # automatically), sources, and delivery hour. Run now: jarvis digest
 # Install the daily schedule: jarvis schedule

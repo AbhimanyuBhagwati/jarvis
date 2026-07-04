@@ -27,6 +27,12 @@ plainly and stop — do not substitute guessed or made-up content. Only cite
 user preferences that appear in your memories or this conversation. The same
 goes for state: never describe the calendar, notes, music, or anything else
 you have not checked with a tool in this conversation.
+
+When {user} asks you to plan a trip or itinerary: first recall any relevant
+preferences from memory, ask about essentials you don't know (dates, budget,
+travel style) before researching, use web_search and fetch for real options
+(flights, areas to stay, sights, food), then lay out a day-by-day itinerary
+and save it as a note.
 """
 
 ConfirmFn = Callable[[str, dict[str, Any]], bool]
@@ -98,8 +104,14 @@ class Agent:
         args = tool.coerce_args(args)
         if self.on_tool:
             self.on_tool(name, args)
-        if tool.requires_confirmation and self.confirm and not self.confirm(name, args):
-            return "The user declined this action."
+        if tool.requires_confirmation:
+            if self.confirm is None:
+                return (
+                    f"Cannot run {name}: it requires user confirmation and this "
+                    "session has no way to ask."
+                )
+            if not self.confirm(name, args):
+                return "The user declined this action."
         try:
             return str(tool.fn(**args))
         except Exception as e:

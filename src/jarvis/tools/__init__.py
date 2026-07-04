@@ -92,4 +92,10 @@ def tool_specs() -> list[dict[str, Any]]:
     ]
 
 
-from . import calendar, messages, music, notes, remember, system, web  # noqa: E402,F401  (import registers the tools)
+from ..config import Config as _Config  # noqa: E402
+
+if _Config.load().music == "apple":
+    from . import music  # noqa: F401
+else:
+    from . import music_yt  # noqa: F401
+from . import calendar, messages, notes, remember, system, web  # noqa: E402,F401  (import registers the tools)

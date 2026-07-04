@@ -32,6 +32,10 @@ class Config:
     reflect_hour: int = 3
     stt_model: str = "mlx-community/whisper-large-v3-turbo"
     tts_voice: str = "bm_george"
+    music: str = "ytmusic"
+    city: str = ""
+    suggest_weekday: int = 5
+    suggest_hour: int = 17
 
     @classmethod
     def load(cls) -> Config:
