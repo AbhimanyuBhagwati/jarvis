@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from datetime import datetime
 from typing import Any, Callable
 
@@ -77,6 +78,7 @@ class Agent:
         self.confirm = confirm
         self.extra_prompt = extra_prompt
         self.tool_names = tool_names
+        self.cancel = threading.Event()  # set by barge-in to abort the turn
         self.messages: list[dict[str, Any]] = []
         self.reset()
 
@@ -110,11 +112,19 @@ class Agent:
             )
         self.messages.append({"role": "system", "content": note})
         self.messages.append({"role": "user", "content": user_input})
+        self.cancel.clear()
         for _ in range(self.config.max_steps):
             result = self.llm.stream_turn(
-                self.messages, tool_specs(self.tool_names), self.on_text
+                self.messages, tool_specs(self.tool_names), self.on_text,
+                cancel=self.cancel,
             )
             assistant: dict[str, Any] = {"role": "assistant", "content": result.content}
+            if self.cancel.is_set():
+                # Interrupted: keep what was said, never execute half-parsed tools.
+                self.messages.append(assistant)
+                if result.content:
+                    memory.log("assistant", result.content + " [interrupted]")
+                return
             if result.tool_calls:
                 assistant["tool_calls"] = result.tool_calls
             self.messages.append(assistant)

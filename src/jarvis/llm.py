@@ -83,12 +83,17 @@ class LLM:
         think: bool | None = None,
         num_ctx: int = 32768,
         temperature: float = 0.3,
+        keep_alive: str = "-1",
     ):
         self.client = ollama.Client(host=host)
         self.model = model
         self.think = think
         self.num_ctx = num_ctx
         self.temperature = temperature
+        # Bare integers (e.g. -1 = resident forever) must go as ints;
+        # durations like "30m" stay strings.
+        ka = str(keep_alive)
+        self.keep_alive = int(ka) if ka.lstrip("-").isdigit() else keep_alive
 
     def available_models(self) -> list[str]:
         return [m.model for m in self.client.list().models if m.model]
@@ -109,18 +114,19 @@ class LLM:
         messages: list[dict[str, Any]],
         tools: list[dict[str, Any]],
         on_text: Callable[[str], None],
+        cancel=None,
     ) -> TurnResult:
         kwargs: dict[str, Any] = {}
         if self.think is not None:
             kwargs["think"] = self.think
         try:
-            return self._consume(self._chat(messages, tools, kwargs), on_text)
+            return self._consume(self._chat(messages, tools, kwargs), on_text, cancel)
         except ollama.ResponseError as e:
             # Non-thinking models reject the think param; drop it for good.
             if "think" in kwargs and "think" in str(e).lower():
                 self.think = None
                 kwargs.pop("think")
-                return self._consume(self._chat(messages, tools, kwargs), on_text)
+                return self._consume(self._chat(messages, tools, kwargs), on_text, cancel)
             raise
 
     def _chat(self, messages, tools, kwargs):
@@ -130,14 +136,17 @@ class LLM:
             tools=tools or None,
             stream=True,
             options={"num_ctx": self.num_ctx, "temperature": self.temperature},
+            keep_alive=self.keep_alive,
             **kwargs,
         )
 
-    def _consume(self, stream, on_text: Callable[[str], None]) -> TurnResult:
+    def _consume(self, stream, on_text: Callable[[str], None], cancel=None) -> TurnResult:
         result = TurnResult()
         parts: list[str] = []
         display = ThinkFilter(on_text)
         for chunk in stream:
+            if cancel is not None and cancel.is_set():
+                break  # barge-in: stop consuming; caller discards the turn
             msg = chunk.message
             if msg.content:
                 parts.append(msg.content)

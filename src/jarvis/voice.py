@@ -212,15 +212,63 @@ def speakable(text: str) -> str:
 
 class SpeechStreamer:
     """Speaks sentences as they stream in, so audio starts before the model
-    finishes generating. feed() text chunks, then finish() (or cancel())."""
+    finishes generating. feed() text chunks, then finish() (or cancel()).
 
-    def __init__(self, vio: VoiceIO, player=None):
+    Barge-in: with monitor_mic=True the mic stays open for the streamer's
+    lifetime; sustained voice energy (well above ambient) stops playback,
+    drains the queue, sets .interrupted, and fires cancel_event so the LLM
+    turn aborts too. AirPods isolate best; on open speakers the threshold
+    is deliberately high to avoid triggering on Jarvis's own voice."""
+
+    def __init__(self, vio: VoiceIO, player=None, monitor_mic=False, cancel_event=None):
         self.vio = vio
         self.player = player or self._play
         self.buf = ""
         self.q: queue.Queue[str | None] = queue.Queue()
+        self.interrupted = threading.Event()
+        self.cancel_event = cancel_event
+        self._closing = threading.Event()
         self.thread = threading.Thread(target=self._worker, daemon=True)
         self.thread.start()
+        self._monitor = None
+        if monitor_mic:
+            self._monitor = threading.Thread(target=self._watch_mic, daemon=True)
+            self._monitor.start()
+
+    def _watch_mic(self) -> None:
+        import numpy as np
+        import sounddevice as sd
+
+        try:
+            with sd.InputStream(
+                samplerate=SAMPLE_RATE, channels=1, dtype="float32", blocksize=1280
+            ) as stream:
+                ambient: list[float] = []
+                loud_streak = 0
+                while not self._closing.is_set():
+                    data, _ = stream.read(1280)
+                    rms = float(np.sqrt((data**2).mean()))
+                    if len(ambient) < 10:
+                        ambient.append(rms)
+                        continue
+                    threshold = max(4 * (sum(ambient) / len(ambient)), 0.035)
+                    loud_streak = loud_streak + 1 if rms > threshold else 0
+                    if loud_streak >= 4:  # ~0.3s of sustained voice
+                        self.interrupted.set()
+                        if self.cancel_event is not None:
+                            self.cancel_event.set()
+                        with self.q.mutex:
+                            self.q.queue.clear()
+                        sd.stop()
+                        return
+        except Exception:
+            pass  # no mic available — barge-in simply inactive
+
+    def _stop_monitor(self) -> None:
+        self._closing.set()
+        if self._monitor is not None:
+            self._monitor.join(timeout=2)
+            self._monitor = None
 
     def _play(self, sentence: str) -> None:
         import sounddevice as sd
@@ -236,6 +284,8 @@ class SpeechStreamer:
             sentence = self.q.get()
             if sentence is None:
                 return
+            if self.interrupted.is_set():
+                continue  # drain silently after a barge-in
             try:
                 self.player(sentence)
             except Exception as e:
@@ -253,11 +303,12 @@ class SpeechStreamer:
 
     def finish(self) -> None:
         tail = speakable(self.buf).strip()
-        if tail:
+        if tail and not self.interrupted.is_set():
             self.q.put(tail)
         self.buf = ""
         self.q.put(None)
         self.thread.join()
+        self._stop_monitor()
 
     def cancel(self) -> None:
         with self.q.mutex:
@@ -265,3 +316,4 @@ class SpeechStreamer:
         self.buf = ""
         self.q.put(None)
         self.thread.join()
+        self._stop_monitor()

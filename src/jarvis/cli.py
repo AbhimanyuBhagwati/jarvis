@@ -50,6 +50,7 @@ def main() -> None:
         think=config.think,
         num_ctx=config.num_ctx,
         temperature=config.temperature,
+        keep_alive=config.keep_alive,
     )
     try:
         models = llm.available_models()
@@ -244,16 +245,22 @@ def _voice_loop(
             continue
         console.print(f"[bold cyan]you ▸ [/bold cyan]{heard}")
         console.print(f"[bold magenta]{config.name.lower()} ▸ [/bold magenta]", end="")
-        streamer["current"] = SpeechStreamer(vio)
+        streamer["current"] = SpeechStreamer(
+            vio, monitor_mic=config.barge_in and wake, cancel_event=agent.cancel
+        )
+        barged = False
         try:
             agent.run_turn(heard)
             streamer["current"].finish()
+            barged = streamer["current"].interrupted.is_set()
         except KeyboardInterrupt:
             streamer["current"].cancel()
             console.print("\n[dim]interrupted[/dim]")
         finally:
             streamer["current"] = None
         print()
+        if barged:
+            console.print("[dim]— you interrupted; listening[/dim]")
         from .tools.dictate import state as dictation
 
         if dictation["active"]:

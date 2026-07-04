@@ -37,6 +37,8 @@ class Config:
     tts_speed: float = 1.0
     music: str = "ytmusic"
     follow_up_seconds: float = 8.0
+    barge_in: bool = True
+    keep_alive: str = "-1"
     city: str = ""
     suggest_weekday: int = 5
     suggest_hour: int = 17
