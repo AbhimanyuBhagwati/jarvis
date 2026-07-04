@@ -21,6 +21,12 @@ console = Console()
 
 def main() -> None:
     parser = argparse.ArgumentParser(prog="jarvis", description="Local personal assistant")
+    parser.add_argument(
+        "action",
+        nargs="?",
+        choices=["digest", "schedule"],
+        help="digest: build the morning digest now; schedule: install the daily digest job",
+    )
     parser.add_argument("-c", "--command", help="run a single message and exit")
     parser.add_argument("-m", "--model", help="override the model from config.toml")
     args = parser.parse_args()
@@ -52,11 +58,27 @@ def main() -> None:
             console.print(f"[dim]Installed: {', '.join(models)}[/dim]")
         sys.exit(1)
     llm.sync_capabilities()
-    for line in mount_configured_servers(config):
-        console.print(f"[dim]{line}[/dim]")
 
     def on_text(chunk: str) -> None:
         print(chunk, end="", flush=True)
+
+    if args.action == "schedule":
+        from .scheduler import install
+
+        console.print(install(config))
+        return
+    if args.action == "digest":
+        from .digest import run_digest
+
+        title = run_digest(config, llm, on_text)
+        if title:
+            console.print(f"\n\n[dim]saved as note '{title}'[/dim]")
+        else:
+            console.print("[dim]no new items today[/dim]")
+        return
+
+    for line in mount_configured_servers(config):
+        console.print(f"[dim]{line}[/dim]")
 
     def on_tool(name: str, tool_args: dict[str, Any]) -> None:
         rendered = ", ".join(f"{k}={v!r}" for k, v in tool_args.items())

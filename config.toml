@@ -26,6 +26,18 @@ max_steps = 8
 # Where markdown notes live (Obsidian-compatible plain files).
 notes_dir = "~/Documents/JarvisNotes"
 
+# Morning digest: seed topics for scoring (memory facts are blended in
+# automatically), sources, and delivery hour. Run now: jarvis digest
+# Install the daily schedule: jarvis schedule
+interests = [
+    "AI agents and tool-calling LLMs",
+    "local LLM inference on Apple Silicon",
+    "AI engineering careers and interviews",
+]
+arxiv_categories = ["cs.AI", "cs.CL"]
+rss_feeds = ["https://news.ycombinator.com/rss"]
+digest_hour = 8
+
 # External MCP servers to mount as tools at startup (each adds ~1s startup).
 # Set confirm = true on a server to gate every one of its calls behind y/n.
 [mcp_servers.fetch]

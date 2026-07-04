@@ -23,6 +23,12 @@ class Config:
     data_dir: str = "~/.jarvis"
     embed_model: str = "nomic-embed-text"
     mcp_servers: dict[str, dict] = field(default_factory=dict)
+    interests: list[str] = field(default_factory=list)
+    arxiv_categories: list[str] = field(default_factory=lambda: ["cs.AI"])
+    rss_feeds: list[str] = field(
+        default_factory=lambda: ["https://news.ycombinator.com/rss"]
+    )
+    digest_hour: int = 8
 
     @classmethod
     def load(cls) -> Config:

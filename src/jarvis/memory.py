@@ -65,12 +65,16 @@ class Memory:
         self.db.executescript(_SCHEMA)
         self.session_id = uuid.uuid4().hex[:12]
 
-    def _embed(self, text: str) -> array:
+    def embed(self, text: str) -> array:
         vec = self.client.embed(model=self.embed_model, input=text).embeddings[0]
         return array("f", vec)
 
+    def embed_many(self, texts: list[str]) -> list[array]:
+        resp = self.client.embed(model=self.embed_model, input=texts)
+        return [array("f", v) for v in resp.embeddings]
+
     @staticmethod
-    def _cosine(a: array, b: array) -> float:
+    def cosine(a: array, b: array) -> float:
         dot = na = nb = 0.0
         for x, y in zip(a, b):
             dot += x * y
@@ -90,9 +94,9 @@ class Memory:
         fact = " ".join(fact.split())
         if not fact:
             return False
-        emb = self._embed(fact)
+        emb = self.embed(fact)
         for existing_fact, blob in self.db.execute("SELECT fact, embedding FROM facts"):
-            if self._cosine(emb, array("f", bytes(blob))) > 0.85:
+            if self.cosine(emb, array("f", bytes(blob))) > 0.85:
                 return False
         try:
             self.db.execute(
@@ -108,9 +112,9 @@ class Memory:
         rows = self.db.execute("SELECT fact, embedding FROM facts").fetchall()
         if not rows:
             return []
-        q = self._embed(query)
+        q = self.embed(query)
         scored = sorted(
-            ((self._cosine(q, array("f", bytes(blob))), fact) for fact, blob in rows),
+            ((self.cosine(q, array("f", bytes(blob))), fact) for fact, blob in rows),
             reverse=True,
         )
         return [fact for sim, fact in scored[:k] if sim >= min_sim]
@@ -123,9 +127,9 @@ class Memory:
         rows = self.db.execute("SELECT id, fact, embedding FROM facts").fetchall()
         if not rows:
             return None
-        q = self._embed(query)
+        q = self.embed(query)
         sim, fact_id, fact = max(
-            (self._cosine(q, array("f", bytes(blob))), fid, f) for fid, f, blob in rows
+            (self.cosine(q, array("f", bytes(blob))), fid, f) for fid, f, blob in rows
         )
         if sim < 0.5:
             return None
