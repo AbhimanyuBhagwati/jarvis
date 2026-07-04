@@ -12,6 +12,7 @@ from rich.prompt import Confirm
 from .agent import Agent
 from .config import Config
 from .llm import LLM
+from .mcp_client import mount_configured_servers
 from .memory import get_memory
 from .tools import REGISTRY
 
@@ -51,6 +52,8 @@ def main() -> None:
             console.print(f"[dim]Installed: {', '.join(models)}[/dim]")
         sys.exit(1)
     llm.sync_capabilities()
+    for line in mount_configured_servers(config):
+        console.print(f"[dim]{line}[/dim]")
 
     def on_text(chunk: str) -> None:
         print(chunk, end="", flush=True)

@@ -54,13 +54,17 @@ into durable facts, deduplicated by cosine similarity. `~/.jarvis/memory.db`.
 - The agent loop is deliberately homegrown (~100 lines): model streams a
   response, tool calls execute, results feed back, repeat until it answers
   in plain text or hits `max_steps`.
+- External MCP servers declared under `[mcp_servers.<name>]` in config.toml
+  are mounted at startup (`mcp_client.py`): their tools join the same
+  registry, prefixed with the server name. Server stderr goes to
+  `~/.jarvis/mcp/<name>.log`.
 
 ## Roadmap
 
 - [x] Phase 0 — agent loop, tool registry, CLI chat, starter tools (time, Apple Music)
 - [x] Phase 1 — real tools: Calendar (EventKit), notes (markdown folder), web search (DuckDuckGo)
 - [x] Phase 2 — memory: episodic log + fact extraction into SQLite, vector recall (`nomic-embed-text`) injected each turn, remember/recall/forget tools
-- [ ] Phase 2.5 — MCP client support (mount external MCP servers as tools)
+- [x] Phase 2.5 — MCP client: mount external MCP servers as native tools (`[mcp_servers.*]` in config; fetch mounted by default)
 - [ ] Phase 3 — proactive: scheduler, morning news + arXiv digest scored by interest profile, email drafting (Gmail API)
 - [ ] Phase 4 — voice: openWakeWord → whisper.cpp → agent → Kokoro TTS, streaming end to end
 - [ ] Phase 5 — self-evolution: nightly reflection job, digest feedback loop, trip-planner agent

@@ -5,6 +5,7 @@ description = "Local-first personal AI assistant running on Ollama"
 requires-python = ">=3.12"
 dependencies = [
     "ddgs>=9.14.4",
+    "mcp>=1.28.1",
     "ollama>=0.5",
     "pyobjc-framework-eventkit>=12.2.1",
     "rich>=13.0",

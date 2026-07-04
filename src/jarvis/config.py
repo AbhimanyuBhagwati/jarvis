@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import tomllib
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -22,6 +22,7 @@ class Config:
     notes_dir: str = "~/Documents/JarvisNotes"
     data_dir: str = "~/.jarvis"
     embed_model: str = "nomic-embed-text"
+    mcp_servers: dict[str, dict] = field(default_factory=dict)
 
     @classmethod
     def load(cls) -> Config:
