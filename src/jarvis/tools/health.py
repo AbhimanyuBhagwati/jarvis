@@ -76,21 +76,31 @@ def analyze_food_photo(path: str) -> str:
 def recent_photo_messages(hours: int = 24) -> str:
     """Find photos recently sent or received in Messages (e.g. food pics the
     user texted to themselves). Returns newest file paths first."""
+    import os
+
     root = Path("~/Library/Messages/Attachments").expanduser()
-    cutoff = time.time() - hours * 3600
-    found: list[tuple[float, Path]] = []
+    # Probe access explicitly: rglob silently swallows PermissionError, which
+    # would masquerade as "no photos" when we're actually locked out.
     try:
-        for p in root.rglob("*"):
-            if p.suffix.lower() in (".jpg", ".jpeg", ".png", ".heic", ".heif"):
-                mtime = p.stat().st_mtime
-                if mtime > cutoff:
-                    found.append((mtime, p))
+        os.scandir(root).close()
     except PermissionError:
         return (
-            "Can't read Messages attachments: grant Full Disk Access to the "
-            "terminal in System Settings → Privacy & Security → Full Disk "
-            "Access, then try again."
+            "Blocked by macOS: the terminal needs Full Disk Access to read "
+            "Messages. Ask the user to enable it in System Settings → Privacy "
+            "& Security → Full Disk Access, restart the terminal, and retry."
         )
+    except FileNotFoundError:
+        return (
+            "No Messages attachments folder on this Mac — is the Messages "
+            "app signed in and syncing?"
+        )
+    cutoff = time.time() - hours * 3600
+    found: list[tuple[float, Path]] = []
+    for p in root.rglob("*"):
+        if p.suffix.lower() in (".jpg", ".jpeg", ".png", ".heic", ".heif"):
+            mtime = p.stat().st_mtime
+            if mtime > cutoff:
+                found.append((mtime, p))
     if not found:
         return f"No photos in Messages from the last {hours} hours."
     found.sort(reverse=True)
