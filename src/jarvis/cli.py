@@ -166,6 +166,11 @@ def _voice_loop(config: Config, llm: LLM, wake: bool, on_tool, confirm) -> None:
     console.print("[dim]warming up voice models…[/dim]", end="")
     vio.warmup()
     print("\r\x1b[2K", end="")
+    import sounddevice as sd
+
+    mic = sd.query_devices(kind="input")["name"]
+    speaker = sd.query_devices(kind="output")["name"]
+    console.print(f"[dim]mic: {mic} · speaking through: {speaker}[/dim]")
     if wake:
         console.print(
             f"[bold]{config.name}[/bold] listening — say [bold]\"hey jarvis\"[/bold], Ctrl-C to quit."
@@ -181,8 +186,9 @@ def _voice_loop(config: Config, llm: LLM, wake: bool, on_tool, confirm) -> None:
     while True:
         try:
             if wake:
+                console.print('\n[dim]waiting for "hey jarvis"…[/dim]')
                 vio.wait_for_wake()
-                console.print("\n[red]● listening…[/red]")
+                console.print("[red]● listening…[/red]")
                 heard = vio.listen(stop="silence", on_partial=show_partial)
             else:
                 console.input("\n[dim]⏎ to talk[/dim]")
@@ -213,9 +219,14 @@ def _voice_loop(config: Config, llm: LLM, wake: bool, on_tool, confirm) -> None:
 def _update_memory(llm: LLM) -> None:
     """Distill the session into long-term memory before exiting."""
     try:
+        console.print("[dim]updating memory…[/dim]", end="")
         learned = get_memory().extract_and_store(llm)
+        print("\r\x1b[2K", end="")
+    except KeyboardInterrupt:
+        console.print("\r[dim]memory update skipped[/dim]")
+        return
     except Exception as e:
-        console.print(f"[dim]memory update failed: {e}[/dim]")
+        console.print(f"\r[dim]memory update failed: {e}[/dim]")
         return
     if learned:
         console.print(f"[dim]🧠 remembered {learned} new thing{'s' if learned > 1 else ''}[/dim]")

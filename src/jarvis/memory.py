@@ -184,7 +184,9 @@ class Memory:
             (self.session_id,),
         ).fetchall()
         transcript = "\n".join(f"user: {content}" for (content,) in rows if content)
-        if not transcript.strip():
+        # A few words of chit-chat never contain durable facts; skip the
+        # model call so quitting stays instant.
+        if len(transcript.strip()) < 40:
             return 0
         result = llm.stream_turn(
             [

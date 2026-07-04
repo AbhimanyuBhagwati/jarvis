@@ -209,14 +209,17 @@ class SpeechStreamer:
         sd.wait()
 
     def _worker(self) -> None:
+        import sys
+
         while True:
             sentence = self.q.get()
             if sentence is None:
                 return
             try:
                 self.player(sentence)
-            except Exception:
-                pass  # a bad sentence shouldn't kill the rest of the reply
+            except Exception as e:
+                # keep speaking the rest, but never fail silently
+                print(f"\n(tts error: {e})", file=sys.stderr, flush=True)
 
     def feed(self, chunk: str) -> None:
         self.buf += chunk
