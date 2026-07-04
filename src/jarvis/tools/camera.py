@@ -1,15 +1,27 @@
 """See through the Mac's camera: capture a frame and describe it with the
-local vision model. Photo never leaves the machine and is deleted after
-analysis. First use triggers macOS's camera permission prompt.
+local vision model. Runs fully on-device.
+
+Diagnostics: every run appends stage-by-stage detail to
+~/.jarvis/camera.log, and the most recent frame is kept at
+~/.jarvis/last-camera.jpg (overwritten each capture) so you can see
+exactly what the model saw. First use triggers macOS's camera prompt.
 """
 
 import shutil
 import subprocess
 import time
+from datetime import datetime
 from pathlib import Path
 
 from . import tool
 from ..config import Config
+
+
+def _log(msg: str) -> None:
+    log = Path(Config.load().data_dir).expanduser() / "camera.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    with open(log, "a") as f:
+        f.write(f"{datetime.now():%Y-%m-%d %H:%M:%S} {msg}\n")
 
 
 @tool
@@ -24,22 +36,45 @@ def look_through_camera(question: str = "Describe what you see.") -> str:
 
     snap = shutil.which("imagesnap") or "/opt/homebrew/bin/imagesnap"
     if not Path(snap).exists():
+        _log("FAIL imagesnap binary not found")
         return "Camera capture isn't set up — run: brew install imagesnap"
-    path = Path(f"/tmp/jarvis-cam-{int(time.time())}.jpg")
+
+    path = Path(Config.load().data_dir).expanduser() / "last-camera.jpg"
+    path.unlink(missing_ok=True)
+    _log(f"capture start: {snap} -w 2 -> {path} | question={question!r}")
+    t0 = time.time()
     proc = subprocess.run(
-        [snap, "-w", "1.5", str(path)], capture_output=True, text=True, timeout=20
+        [snap, "-w", "2", str(path)], capture_output=True, text=True, timeout=30
     )
-    if proc.returncode != 0 or not path.exists():
+    size = path.stat().st_size if path.exists() else 0
+    _log(
+        f"imagesnap rc={proc.returncode} took={time.time() - t0:.1f}s "
+        f"file_size={size}B stdout={proc.stdout.strip()!r} stderr={proc.stderr.strip()!r}"
+    )
+    if proc.returncode != 0 or size == 0:
         return (
-            "Couldn't capture from the camera — macOS may need you to grant "
-            "camera permission to the terminal (a prompt should have appeared)."
+            "Camera capture failed (see ~/.jarvis/camera.log). If no capture "
+            "has ever worked, grant camera permission to the terminal in "
+            "System Settings → Privacy & Security → Camera."
         )
+    if size < 20_000:
+        _log("WARN suspiciously small file — frame may be black/underexposed")
+
+    t1 = time.time()
+    cfg = Config.load()
     try:
-        cfg = Config.load()
         resp = ollama.Client(host=cfg.host).chat(
             model=cfg.vision_model,
             messages=[{"role": "user", "content": question, "images": [str(path)]}],
         )
-        return resp.message.content or "The vision model returned nothing."
-    finally:
-        path.unlink(missing_ok=True)
+    except Exception as e:
+        _log(f"FAIL vision model {cfg.vision_model}: {e}")
+        return f"The vision model failed: {e} (details in ~/.jarvis/camera.log)"
+    answer = (resp.message.content or "").strip()
+    _log(
+        f"vision {cfg.vision_model} took={time.time() - t1:.1f}s "
+        f"answer={answer[:160]!r}"
+    )
+    if not answer:
+        return "The vision model returned nothing (see ~/.jarvis/camera.log)."
+    return answer + " (frame kept at ~/.jarvis/last-camera.jpg if you want to check what I saw)"
