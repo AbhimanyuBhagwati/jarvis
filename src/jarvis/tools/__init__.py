@@ -56,7 +56,7 @@ def tool(fn: Callable | None = None, *, requires_confirmation: bool = False):
             arg_types={
                 name: hint
                 for name, hint in get_type_hints(f).items()
-                if hint in _JSON_TYPES
+                if name != "return" and hint in _JSON_TYPES
             },
             requires_confirmation=requires_confirmation,
         )

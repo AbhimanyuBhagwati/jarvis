@@ -178,7 +178,7 @@ def get_training_log(days: int = 7) -> str:
     ):
         mark = "✓" if done else "✗ skipped"
         lines.append(f"- {datetime.fromtimestamp(ts):%a %b %d}: {desc} [{mark}]")
-    for ts, energy, sleep, sore, notes in db.execute(
+    for ts, energy, sleep, sore, _notes in db.execute(
         "SELECT ts, energy, sleep_hours, soreness, notes FROM checkins WHERE ts > ? ORDER BY ts",
         (since,),
     ):

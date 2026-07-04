@@ -107,7 +107,7 @@ class Memory:
         if not fact:
             return False
         emb = self.embed(fact)
-        for existing_fact, blob in self.db.execute("SELECT fact, embedding FROM facts"):
+        for _fact, blob in self.db.execute("SELECT fact, embedding FROM facts"):
             if self.cosine(emb, array("f", bytes(blob))) > 0.85:
                 return False
         try:
