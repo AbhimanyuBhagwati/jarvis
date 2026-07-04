@@ -66,6 +66,7 @@ into durable facts, deduplicated by cosine similarity. `~/.jarvis/memory.db`.
 - [x] Phase 2 — memory: episodic log + fact extraction into SQLite, vector recall (`nomic-embed-text`) injected each turn, remember/recall/forget tools
 - [x] Phase 2.5 — MCP client: mount external MCP servers as native tools (`[mcp_servers.*]` in config; fetch mounted by default)
 - [x] Phase 3 — proactive: `jarvis digest` (arXiv + RSS scored against interests + memory facts, composed into a dated note) and `jarvis schedule` (launchd job, daily at `digest_hour`; requires Ollama running at login)
+- [x] Phase 5 (core, pulled forward) — self-evolution: nightly `jarvis reflect` consolidates facts (archive-first, size-change guard) and distills a persona briefing injected into every session's system prompt
 - [ ] Phase 3.5 — email drafting (Gmail via MCP), digest feedback loop (thumbs up/down adjusts interests)
 - [ ] Phase 4 — voice: openWakeWord → whisper.cpp → agent → Kokoro TTS, streaming end to end
-- [ ] Phase 5 — self-evolution: nightly reflection job, digest feedback loop, trip-planner agent
+- [ ] Phase 5b — trip-planner agent, LoRA fine-tuning on accumulated preferences (MLX)

@@ -13,32 +13,35 @@ from pathlib import Path
 
 from .config import Config
 
-LABEL = "com.jarvis.digest"
-PLIST = Path(f"~/Library/LaunchAgents/{LABEL}.plist").expanduser()
-
-
-def install(config: Config) -> str:
+def _install_job(action: str, hour: int, config: Config) -> str:
+    label = f"com.jarvis.{action}"
+    plist = Path(f"~/Library/LaunchAgents/{label}.plist").expanduser()
     uv = shutil.which("uv") or str(Path("~/.local/bin/uv").expanduser())
     project = Path(__file__).resolve().parents[2]
-    log = Path(config.data_dir).expanduser() / "digest.log"
+    log = Path(config.data_dir).expanduser() / f"{action}.log"
     log.parent.mkdir(parents=True, exist_ok=True)
     spec = {
-        "Label": LABEL,
-        "ProgramArguments": [uv, "run", "--project", str(project), "jarvis", "digest"],
-        "StartCalendarInterval": {"Hour": config.digest_hour, "Minute": 0},
+        "Label": label,
+        "ProgramArguments": [uv, "run", "--project", str(project), "jarvis", action],
+        "StartCalendarInterval": {"Hour": hour, "Minute": 0},
         "StandardOutPath": str(log),
         "StandardErrorPath": str(log),
     }
-    PLIST.parent.mkdir(parents=True, exist_ok=True)
-    PLIST.write_bytes(plistlib.dumps(spec))
-    subprocess.run(["launchctl", "unload", str(PLIST)], capture_output=True)
+    plist.parent.mkdir(parents=True, exist_ok=True)
+    plist.write_bytes(plistlib.dumps(spec))
+    subprocess.run(["launchctl", "unload", str(plist)], capture_output=True)
     result = subprocess.run(
-        ["launchctl", "load", str(PLIST)], capture_output=True, text=True
+        ["launchctl", "load", str(plist)], capture_output=True, text=True
     )
     if result.returncode != 0:
-        raise RuntimeError(f"launchctl load failed: {result.stderr.strip()}")
-    return (
-        f"Daily digest scheduled for {config.digest_hour:02d}:00 "
-        f"({PLIST}). Output logs to {log}. "
-        f"Remove with: launchctl unload {PLIST} && rm {PLIST}"
+        raise RuntimeError(f"launchctl load failed for {label}: {result.stderr.strip()}")
+    return f"{action} daily at {hour:02d}:00 → log {log} (remove: launchctl unload {plist} && rm {plist})"
+
+
+def install(config: Config) -> str:
+    return "\n".join(
+        [
+            _install_job("digest", config.digest_hour, config),
+            _install_job("reflect", config.reflect_hour, config),
+        ]
     )

@@ -29,6 +29,7 @@ class Config:
         default_factory=lambda: ["https://news.ycombinator.com/rss"]
     )
     digest_hour: int = 8
+    reflect_hour: int = 3
 
     @classmethod
     def load(cls) -> Config:

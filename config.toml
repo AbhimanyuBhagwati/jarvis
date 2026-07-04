@@ -38,6 +38,9 @@ arxiv_categories = ["cs.AI", "cs.CL"]
 rss_feeds = ["https://news.ycombinator.com/rss"]
 digest_hour = 8
 
+# Nightly memory consolidation + persona refresh (runs on wake if asleep).
+reflect_hour = 3
+
 # External MCP servers to mount as tools at startup (each adds ~1s startup).
 # Set confirm = true on a server to gate every one of its calls behind y/n.
 [mcp_servers.fetch]

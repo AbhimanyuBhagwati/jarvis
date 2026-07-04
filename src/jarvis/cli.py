@@ -24,8 +24,9 @@ def main() -> None:
     parser.add_argument(
         "action",
         nargs="?",
-        choices=["digest", "schedule"],
-        help="digest: build the morning digest now; schedule: install the daily digest job",
+        choices=["digest", "reflect", "schedule"],
+        help="digest: build the morning digest now; reflect: consolidate memory and "
+        "refresh the persona; schedule: install the daily digest + reflection jobs",
     )
     parser.add_argument("-c", "--command", help="run a single message and exit")
     parser.add_argument("-m", "--model", help="override the model from config.toml")
@@ -75,6 +76,11 @@ def main() -> None:
             console.print(f"\n\n[dim]saved as note '{title}'[/dim]")
         else:
             console.print("[dim]no new items today[/dim]")
+        return
+    if args.action == "reflect":
+        from .reflect import run_reflect
+
+        console.print(run_reflect(config, llm))
         return
 
     for line in mount_configured_servers(config):

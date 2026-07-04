@@ -33,6 +33,15 @@ CREATE TABLE IF NOT EXISTS facts (
     fact TEXT NOT NULL UNIQUE,
     embedding BLOB NOT NULL
 );
+CREATE TABLE IF NOT EXISTS facts_archive (
+    ts REAL NOT NULL,
+    fact TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS kv (
+    key TEXT PRIMARY KEY,
+    ts REAL NOT NULL,
+    value TEXT NOT NULL
+);
 """
 
 EXTRACTION_PROMPT = """\
@@ -121,6 +130,34 @@ class Memory:
 
     def fact_count(self) -> int:
         return self.db.execute("SELECT COUNT(*) FROM facts").fetchone()[0]
+
+    def all_facts(self) -> list[str]:
+        return [f for (f,) in self.db.execute("SELECT fact FROM facts ORDER BY id")]
+
+    def replace_facts(self, new_facts: list[str]) -> None:
+        """Swap in a consolidated fact list; the old set goes to the archive."""
+        now = time.time()
+        self.db.execute(
+            "INSERT INTO facts_archive (ts, fact) SELECT ?, fact FROM facts", (now,)
+        )
+        self.db.execute("DELETE FROM facts")
+        embeddings = self.embed_many(new_facts)
+        self.db.executemany(
+            "INSERT OR IGNORE INTO facts (ts, fact, embedding) VALUES (?, ?, ?)",
+            [(now, f, e.tobytes()) for f, e in zip(new_facts, embeddings)],
+        )
+        self.db.commit()
+
+    def get_kv(self, key: str) -> str | None:
+        row = self.db.execute("SELECT value FROM kv WHERE key = ?", (key,)).fetchone()
+        return row[0] if row else None
+
+    def set_kv(self, key: str, value: str) -> None:
+        self.db.execute(
+            "INSERT OR REPLACE INTO kv (key, ts, value) VALUES (?, ?, ?)",
+            (key, time.time(), value),
+        )
+        self.db.commit()
 
     def forget(self, query: str) -> str | None:
         """Delete the stored fact closest to the query. Returns it, or None."""

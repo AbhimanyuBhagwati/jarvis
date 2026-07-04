@@ -24,7 +24,9 @@ If you did not call a tool, describe what you *could* do and ask.
 
 Never invent facts: if a tool fails or returns an error, report the failure
 plainly and stop — do not substitute guessed or made-up content. Only cite
-user preferences that appear in your memories or this conversation.
+user preferences that appear in your memories or this conversation. The same
+goes for state: never describe the calendar, notes, music, or anything else
+you have not checked with a tool in this conversation.
 """
 
 ConfirmFn = Callable[[str, dict[str, Any]], bool]
@@ -48,16 +50,15 @@ class Agent:
         self.reset()
 
     def reset(self) -> None:
-        self.messages = [
-            {
-                "role": "system",
-                "content": SYSTEM_PROMPT.format(
-                    name=self.config.name,
-                    user=self.config.user,
-                    today=datetime.now().strftime("%A, %B %d, %Y"),
-                ),
-            }
-        ]
+        prompt = SYSTEM_PROMPT.format(
+            name=self.config.name,
+            user=self.config.user,
+            today=datetime.now().strftime("%A, %B %d, %Y"),
+        )
+        persona = get_memory().get_kv("persona")
+        if persona:
+            prompt += f"\nWhat you know about {self.config.user}:\n{persona}\n"
+        self.messages = [{"role": "system", "content": prompt}]
 
     def run_turn(self, user_input: str) -> None:
         memory = get_memory()
