@@ -123,20 +123,6 @@ class VoiceIO:
             text = self.transcribe(np.concatenate(frames)[:, 0])
         return text if _plausible_speech(text) else ""
 
-
-def _plausible_speech(text: str) -> bool:
-    """Reject Whisper hallucinations from music/noise: long runs of repeated
-    tokens ('G G G G…') or near-zero vocabulary variety."""
-    words = text.split()
-    if not words:
-        return False
-    if len(words) > 6:
-        if len(set(words)) / len(words) < 0.3:
-            return False
-        if sum(1 for w in words if len(w) <= 2) / len(words) > 0.8:
-            return False
-    return True
-
     def transcribe(self, audio) -> str:
         import os
 
@@ -198,6 +184,20 @@ def _plausible_speech(text: str) -> bool:
                 data, _ = stream.read(1280)
                 if self.wake_score(data[:, 0]) > threshold:
                     return
+
+def _plausible_speech(text: str) -> bool:
+    """Reject Whisper hallucinations from music/noise: long runs of repeated
+    tokens ('G G G G…') or near-zero vocabulary variety."""
+    words = text.split()
+    if not words:
+        return False
+    if len(words) > 6:
+        if len(set(words)) / len(words) < 0.3:
+            return False
+        if sum(1 for w in words if len(w) <= 2) / len(words) > 0.8:
+            return False
+    return True
+
 
 _SENTENCE_RE = re.compile(r"(?<=[.!?])\s+")
 
