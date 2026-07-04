@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import subprocess
 from datetime import datetime
 from pathlib import Path
 
@@ -49,6 +50,17 @@ def read_note(title: str) -> str:
     if path is None:
         return f"No note matching '{title}'. Use list_notes to see what exists."
     return path.read_text()
+
+
+@tool
+def open_note(title: str) -> str:
+    """Open a note file in the user's default editor. Use when they ask to
+    open or see the file itself, rather than have you read its contents."""
+    path = _find(title)
+    if path is None:
+        return f"No note matching '{title}'. Use list_notes to see what exists."
+    subprocess.run(["open", str(path)], check=True)
+    return f"Opened '{path.stem}' in the default editor."
 
 
 @tool
