@@ -1,0 +1,42 @@
+"""See through the Mac's camera: capture a frame and describe it with the
+local vision model. Photo never leaves the machine and is deleted after
+analysis. First use triggers macOS's camera permission prompt.
+"""
+
+import shutil
+import subprocess
+import time
+from pathlib import Path
+
+from . import tool
+from ..config import Config
+
+
+@tool
+def look_through_camera(question: str = "Describe what you see.") -> str:
+    """Take one snapshot with the Mac's camera and answer a question about
+    it — use when the user asks you to look at them or at something they
+    are holding up."""
+    import ollama
+
+    snap = shutil.which("imagesnap") or "/opt/homebrew/bin/imagesnap"
+    if not Path(snap).exists():
+        return "Camera capture isn't set up — run: brew install imagesnap"
+    path = Path(f"/tmp/jarvis-cam-{int(time.time())}.jpg")
+    proc = subprocess.run(
+        [snap, "-w", "1.5", str(path)], capture_output=True, text=True, timeout=20
+    )
+    if proc.returncode != 0 or not path.exists():
+        return (
+            "Couldn't capture from the camera — macOS may need you to grant "
+            "camera permission to the terminal (a prompt should have appeared)."
+        )
+    try:
+        cfg = Config.load()
+        resp = ollama.Client(host=cfg.host).chat(
+            model=cfg.vision_model,
+            messages=[{"role": "user", "content": question, "images": [str(path)]}],
+        )
+        return resp.message.content or "The vision model returned nothing."
+    finally:
+        path.unlink(missing_ok=True)

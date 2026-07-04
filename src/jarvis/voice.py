@@ -120,7 +120,22 @@ class VoiceIO:
         if not frames or (stop == "silence" and not started):
             return ""
         with transcriber:  # never run final + partial inference concurrently
-            return self.transcribe(np.concatenate(frames)[:, 0])
+            text = self.transcribe(np.concatenate(frames)[:, 0])
+        return text if _plausible_speech(text) else ""
+
+
+def _plausible_speech(text: str) -> bool:
+    """Reject Whisper hallucinations from music/noise: long runs of repeated
+    tokens ('G G G G…') or near-zero vocabulary variety."""
+    words = text.split()
+    if not words:
+        return False
+    if len(words) > 6:
+        if len(set(words)) / len(words) < 0.3:
+            return False
+        if sum(1 for w in words if len(w) <= 2) / len(words) > 0.8:
+            return False
+    return True
 
     def transcribe(self, audio) -> str:
         import os
@@ -137,7 +152,9 @@ class VoiceIO:
         """Text → (samples, sample_rate). Split out from speak() so tests can
         run the pipeline without an audio device."""
         tts = self._ensure_kokoro()
-        return tts.create(text, voice=self.config.tts_voice, speed=1.1, lang="en-us")
+        return tts.create(
+            text, voice=self.config.tts_voice, speed=self.config.tts_speed, lang="en-us"
+        )
 
     def speak(self, text: str) -> None:
         if not text.strip():

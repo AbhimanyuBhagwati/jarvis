@@ -30,9 +30,11 @@ Respond with ONLY a JSON array of strings.
 
 PERSONA_PROMPT = """\
 From the facts below, write a briefing about {user} for a personal assistant:
-3-5 plain sentences covering who they are, what they are working on, and the
-preferences that shape how the assistant should help. Use only the given
-facts — no speculation, no flattery. Respond with only the briefing text.
+3-5 plain sentences covering who they are, what they are working on, and
+their known preferences. Describe — do not prescribe: state facts about
+{user}, never instructions for the assistant, no "the assistant should",
+no advice. Use only the given facts, no speculation. Respond with only the
+briefing text.
 """
 
 

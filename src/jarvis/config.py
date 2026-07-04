@@ -34,6 +34,7 @@ class Config:
     reflect_hour: int = 3
     stt_model: str = "mlx-community/whisper-large-v3-turbo"
     tts_voice: str = "bm_george"
+    tts_speed: float = 1.0
     music: str = "ytmusic"
     follow_up_seconds: float = 8.0
     city: str = ""

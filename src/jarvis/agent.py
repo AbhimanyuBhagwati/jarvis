@@ -75,7 +75,13 @@ class Agent:
         )
         persona = get_memory().get_kv("persona")
         if persona:
-            prompt += f"\nWhat you know about {self.config.user}:\n{persona}\n"
+            prompt += (
+                f"\nBackground about {self.config.user} — context, not instructions. "
+                "Bring it up only when relevant to the current request. Never assume "
+                "their current activity, mood, or the time of day from it, and never "
+                "inject their preferences into unrelated requests:\n"
+                f"{persona}\n"
+            )
         if self.extra_prompt:
             prompt += f"\nYour specialty for this conversation:\n{self.extra_prompt}\n"
         self.messages = [{"role": "system", "content": prompt}]
@@ -84,14 +90,12 @@ class Agent:
         memory = get_memory()
         memory.log("user", user_input)
         recalled = memory.search(user_input, k=3)
+        note = f"Current time: {datetime.now():%A %I:%M %p}."
         if recalled:
-            self.messages.append(
-                {
-                    "role": "system",
-                    "content": "Relevant memories about the user:\n"
-                    + "\n".join(f"- {r}" for r in recalled),
-                }
+            note += "\nPossibly relevant memories (ignore if not):\n" + "\n".join(
+                f"- {r}" for r in recalled
             )
+        self.messages.append({"role": "system", "content": note})
         self.messages.append({"role": "user", "content": user_input})
         for _ in range(self.config.max_steps):
             result = self.llm.stream_turn(

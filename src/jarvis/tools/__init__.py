@@ -104,4 +104,4 @@ if _Config.load().music == "apple":
     from . import music  # noqa: F401
 else:
     from . import music_yt  # noqa: F401
-from . import calendar, health, mac, messages, notes, remember, system, web  # noqa: E402,F401  (import registers the tools)
+from . import calendar, camera, health, mac, messages, notes, remember, system, web  # noqa: E402,F401  (import registers the tools)

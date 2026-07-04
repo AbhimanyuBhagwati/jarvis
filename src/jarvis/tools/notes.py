@@ -45,7 +45,8 @@ def write_note(title: str, content: str) -> str:
 
 @tool
 def read_note(title: str) -> str:
-    """Read a note by its title (fuzzy match on the name)."""
+    """Read a note by its title (fuzzy match on the name). If you are not
+    sure of the title, call list_notes first instead of guessing names."""
     path = _find(title)
     if path is None:
         return f"No note matching '{title}'. Use list_notes to see what exists."
