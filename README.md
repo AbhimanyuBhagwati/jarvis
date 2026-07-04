@@ -98,4 +98,5 @@ into durable facts, deduplicated by cosine similarity. `~/.jarvis/memory.db`.
 - [x] Phase 4 (v1) — `jarvis voice`: push-to-talk mic → Whisper (mlx-whisper) → agent → Kokoro TTS; plus `send_imessage` tool (confirmation-gated)
 - [x] Phase 4b — `jarvis voice --wake`: hands-free "hey jarvis" activation (openWakeWord) with silence-based end-of-speech, sentence-streamed TTS, live partial transcription, and follow-up windows (no wake word needed mid-conversation)
 - [x] Phase 4c — voice system control: volume, mute, brightness, dark mode, screenshots, Wi-Fi, lock/sleep (sleep gated), system status, open/quit apps, and running the user's macOS Shortcuts
-- [ ] Phase 5b — trip-planner agent, digest feedback loop, LoRA fine-tuning on accumulated preferences (MLX)
+- [x] Phase 6 — custom agent framework: `[agents.<name>]` in config defines a specialist (own prompt + tool whitelist) on the shared runtime; `jarvis agent <name>` talks to it directly, and the main assistant delegates via auto-registered `consult_<name>` tools. Ships with `diet` (food photo analysis via the local vision model, meal/macro logging) and `trainer` (check-ins, adaptive plans, training log)
+- [ ] Phase 5b — digest feedback loop, LoRA fine-tuning on accumulated preferences (MLX)

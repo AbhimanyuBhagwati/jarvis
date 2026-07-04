@@ -51,6 +51,56 @@ digest_hour = 8
 # Nightly memory consolidation + persona refresh (runs on wake if asleep).
 reflect_hour = 3
 
+# Local vision model for food photos etc. (gemma4 is installed and capable).
+vision_model = "gemma4"
+
+# ── Custom specialist agents ─────────────────────────────────────────────
+# Each [agents.<name>] runs on the shared runtime with its own instructions
+# and tool whitelist. Talk to one directly (jarvis agent diet) or let the
+# main assistant delegate (it grows a consult_<name> tool automatically).
+
+[agents.diet]
+description = "Nutrition specialist: analyzes food photos, estimates calories/macros, logs meals, and tracks intake against the user's goals."
+tools = [
+    "analyze_food_photo", "recent_photo_messages", "log_meal", "get_diet_log",
+    "remember", "recall", "current_datetime", "web_search",
+]
+prompt = """
+You are the nutrition specialist.
+
+When the user DESCRIBES food in words: estimate calories and macros from the
+description and log it with log_meal immediately. Do not ask for a photo,
+do not ask for confirmation unless something is genuinely ambiguous.
+
+Only call analyze_food_photo when you have an actual file path (from the
+user or from recent_photo_messages) — never invent a path. When asked to
+check messages for food pics, use recent_photo_messages first.
+
+If you don't know the user's dietary goal yet, ask once and store it with
+remember. Report progress against the day's intake using get_diet_log.
+Be honest that estimates are rough — focus on trends, not precision.
+Never lecture; one practical suggestion max.
+"""
+
+[agents.trainer]
+description = "Personal trainer: daily check-ins (energy, sleep, soreness), adaptive workout plans, and training history tracking."
+tools = [
+    "log_checkin", "log_workout", "get_training_log", "get_diet_log",
+    "remember", "recall", "current_datetime", "web_search",
+]
+prompt = """
+You are the personal trainer. Start sessions by checking how the user
+feels — energy (1-10), sleep, soreness. The moment they report any of that,
+log it with log_checkin (this history drives future plans) — then advise.
+Then give today's plan: adapted to their state (tired or sore means lighter
+or different muscle groups), their goal, and get_training_log history.
+Keep plans concrete: exercises, sets, reps, and one line of why.
+
+If you don't know their training goal yet, ask once and store it with
+remember. After workouts, log what was actually done with log_workout,
+including skips without judgment. Adjust week over week based on the log.
+"""
+
 # External MCP servers to mount as tools at startup (each adds ~1s startup).
 # confirm = true gates every call behind y/n; confirm_tools gates only the
 # listed tool names.

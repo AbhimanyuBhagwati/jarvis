@@ -23,6 +23,8 @@ class Config:
     data_dir: str = "~/.jarvis"
     embed_model: str = "nomic-embed-text"
     mcp_servers: dict[str, dict] = field(default_factory=dict)
+    agents: dict[str, dict] = field(default_factory=dict)
+    vision_model: str = "gemma4"
     interests: list[str] = field(default_factory=list)
     arxiv_categories: list[str] = field(default_factory=lambda: ["cs.AI"])
     rss_feeds: list[str] = field(

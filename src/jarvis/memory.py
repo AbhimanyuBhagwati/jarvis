@@ -55,6 +55,9 @@ Rules:
 - Only include things the user actually stated about themselves.
 - Ignore one-off requests, moods, and what the user wants right now ("play
   music", "I want to focus tonight") — those are tasks, not facts.
+- Ignore transient physical or mental state: last night's sleep, today's
+  energy, current soreness or mood. Those belong in daily logs, and will be
+  false tomorrow.
 - Do not generalize: a single request is not a preference or personality trait.
 - Nothing about the assistant, the current date/time, or task mechanics.
 - Each fact must make sense on its own, out of context.

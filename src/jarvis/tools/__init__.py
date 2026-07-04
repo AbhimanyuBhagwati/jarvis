@@ -78,7 +78,13 @@ def _schema_for(fn: Callable) -> dict[str, Any]:
     return {"type": "object", "properties": props, "required": required}
 
 
-def tool_specs() -> list[dict[str, Any]]:
+def tool_specs(names: list[str] | None = None) -> list[dict[str, Any]]:
+    """Specs for the model. names restricts to a whitelist (custom agents)."""
+    selected = (
+        [REGISTRY[n] for n in names if n in REGISTRY]
+        if names is not None
+        else list(REGISTRY.values())
+    )
     return [
         {
             "type": "function",
@@ -88,7 +94,7 @@ def tool_specs() -> list[dict[str, Any]]:
                 "parameters": t.parameters,
             },
         }
-        for t in REGISTRY.values()
+        for t in selected
     ]
 
 
@@ -98,4 +104,4 @@ if _Config.load().music == "apple":
     from . import music  # noqa: F401
 else:
     from . import music_yt  # noqa: F401
-from . import calendar, mac, messages, notes, remember, system, web  # noqa: E402,F401  (import registers the tools)
+from . import calendar, health, mac, messages, notes, remember, system, web  # noqa: E402,F401  (import registers the tools)

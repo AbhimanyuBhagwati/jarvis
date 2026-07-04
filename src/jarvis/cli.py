@@ -24,11 +24,13 @@ def main() -> None:
     parser.add_argument(
         "action",
         nargs="?",
-        choices=["digest", "reflect", "schedule", "suggest", "voice"],
-        help="digest: build the morning digest now; reflect: consolidate memory and "
-        "refresh the persona; suggest: movies/shows/events picks; schedule: install "
-        "all recurring jobs; voice: push-to-talk conversation",
+        choices=["agent", "digest", "reflect", "schedule", "suggest", "voice"],
+        help="agent <name>: talk to a specialist agent; digest: build the morning "
+        "digest now; reflect: consolidate memory and refresh the persona; suggest: "
+        "movies/shows/events picks; schedule: install all recurring jobs; voice: "
+        "push-to-talk conversation",
     )
+    parser.add_argument("target", nargs="?", help="specialist name for the agent action")
     parser.add_argument("-c", "--command", help="run a single message and exit")
     parser.add_argument("-m", "--model", help="override the model from config.toml")
     parser.add_argument(
@@ -100,6 +102,10 @@ def main() -> None:
     for line in mount_configured_servers(config):
         console.print(f"[dim]{line}[/dim]")
 
+    from .custom import register_consult_tools
+
+    register_consult_tools(config, llm, exclude=args.target)
+
     def on_tool(name: str, tool_args: dict[str, Any]) -> None:
         rendered = ", ".join(f"{k}={v!r}" for k, v in tool_args.items())
         console.print(f"\n[dim]⚙ {name}({rendered})[/dim]")
@@ -111,7 +117,20 @@ def main() -> None:
         _voice_loop(config, llm, args.wake, on_tool, confirm)
         return
 
-    agent = Agent(config, llm, on_text=on_text, on_tool=on_tool, confirm=confirm)
+    if args.action == "agent":
+        from .custom import build_agent
+
+        try:
+            agent = build_agent(
+                args.target or "", config, llm, on_text=on_text, on_tool=on_tool, confirm=confirm
+            )
+        except KeyError as e:
+            console.print(f"[red]{e.args[0]}[/red]")
+            sys.exit(1)
+        label = args.target
+    else:
+        agent = Agent(config, llm, on_text=on_text, on_tool=on_tool, confirm=confirm)
+        label = config.name
 
     if args.command:
         agent.run_turn(args.command)
@@ -120,8 +139,8 @@ def main() -> None:
         return
 
     console.print(
-        f"[bold]{config.name}[/bold] ready — model [cyan]{config.model}[/cyan], "
-        f"{len(REGISTRY)} tools, {get_memory().fact_count()} memories. "
+        f"[bold]{label}[/bold] ready — model [cyan]{config.model}[/cyan], "
+        f"{len(agent.tool_names or REGISTRY)} tools, {get_memory().fact_count()} memories. "
         f"/tools to list them, /reset to clear, /quit to exit."
     )
     while True:
@@ -142,7 +161,7 @@ def main() -> None:
             for t in REGISTRY.values():
                 console.print(f"[dim]- {t.name}: {t.description.splitlines()[0]}[/dim]")
             continue
-        console.print(f"[bold magenta]{config.name.lower()} ▸ [/bold magenta]", end="")
+        console.print(f"[bold magenta]{label.lower()} ▸ [/bold magenta]", end="")
         try:
             agent.run_turn(user)
         except KeyboardInterrupt:

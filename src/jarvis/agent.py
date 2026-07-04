@@ -17,8 +17,11 @@ Today is {today}.
 
 Be concise and direct — answer like a sharp assistant, not an essayist.
 Speak plainly: never mention tool names, function syntax, or code to {user}.
-Before a slow lookup (web research, planning), say one short line about what
-you're doing. When quoting prices, dates, or availability from web results,
+Before a slow lookup (web research, planning), you may say one short line
+about what you're doing — but the tool call must come in that same response.
+Never end a reply with an announcement of what you are about to do: either
+call the tool now or give the answer. When quoting prices, dates, or
+availability from web results,
 only use figures that literally appear in the results and name the source;
 otherwise say which site to check for live numbers rather than estimating.
 
@@ -51,12 +54,16 @@ class Agent:
         on_text: Callable[[str], None],
         on_tool: Callable[[str, dict[str, Any]], None] | None = None,
         confirm: ConfirmFn | None = None,
+        extra_prompt: str | None = None,
+        tool_names: list[str] | None = None,
     ):
         self.config = config
         self.llm = llm
         self.on_text = on_text
         self.on_tool = on_tool
         self.confirm = confirm
+        self.extra_prompt = extra_prompt
+        self.tool_names = tool_names
         self.messages: list[dict[str, Any]] = []
         self.reset()
 
@@ -69,6 +76,8 @@ class Agent:
         persona = get_memory().get_kv("persona")
         if persona:
             prompt += f"\nWhat you know about {self.config.user}:\n{persona}\n"
+        if self.extra_prompt:
+            prompt += f"\nYour specialty for this conversation:\n{self.extra_prompt}\n"
         self.messages = [{"role": "system", "content": prompt}]
 
     def run_turn(self, user_input: str) -> None:
@@ -85,7 +94,9 @@ class Agent:
             )
         self.messages.append({"role": "user", "content": user_input})
         for _ in range(self.config.max_steps):
-            result = self.llm.stream_turn(self.messages, tool_specs(), self.on_text)
+            result = self.llm.stream_turn(
+                self.messages, tool_specs(self.tool_names), self.on_text
+            )
             assistant: dict[str, Any] = {"role": "assistant", "content": result.content}
             if result.tool_calls:
                 assistant["tool_calls"] = result.tool_calls
@@ -104,7 +115,7 @@ class Agent:
 
     def _execute(self, name: str, args: dict[str, Any]) -> str:
         tool = REGISTRY.get(name)
-        if tool is None:
+        if tool is None or (self.tool_names is not None and name not in self.tool_names):
             return f"Error: unknown tool '{name}'"
         args = tool.coerce_args(args)
         if self.on_tool:
