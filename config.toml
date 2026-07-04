@@ -1,0 +1,21 @@
+# Which Ollama model powers the assistant.
+# qwen3:30b-instruct (2507) is the non-thinking variant — snappy, strong tool
+# calling. qwen3:30b is the thinking variant if you want deeper reasoning.
+model = "qwen3:30b-instruct"
+
+# Thinking mode, for models that support it (ignored otherwise).
+# false = fast responses; true = deeper reasoning, slower.
+think = false
+
+host = "http://localhost:11434"
+
+# Context window in tokens. 32K keeps the 30B model fully on the GPU
+# (~24 GB of the 28 GB budget); the model's own 128K default does not fit.
+num_ctx = 32768
+
+# What the assistant calls itself, and what it calls you.
+name = "Jarvis"
+user = "Abhi"
+
+# Max tool-call rounds per user message before the agent stops itself.
+max_steps = 8

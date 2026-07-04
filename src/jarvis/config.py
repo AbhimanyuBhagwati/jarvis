@@ -1,0 +1,29 @@
+"""Configuration loaded from config.toml in the project root, with defaults."""
+
+from __future__ import annotations
+
+import tomllib
+from dataclasses import dataclass, fields
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+@dataclass
+class Config:
+    model: str = "qwen3:30b"
+    host: str = "http://localhost:11434"
+    name: str = "Jarvis"
+    user: str = "there"
+    think: bool | None = None
+    num_ctx: int = 32768
+    max_steps: int = 8
+
+    @classmethod
+    def load(cls) -> Config:
+        path = ROOT / "config.toml"
+        if not path.exists():
+            return cls()
+        data = tomllib.loads(path.read_text())
+        known = {f.name for f in fields(cls)}
+        return cls(**{k: v for k, v in data.items() if k in known})

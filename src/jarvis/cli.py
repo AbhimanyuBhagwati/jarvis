@@ -1,0 +1,98 @@
+"""Interactive chat REPL."""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from typing import Any
+
+from rich.console import Console
+from rich.prompt import Confirm
+
+from .agent import Agent
+from .config import Config
+from .llm import LLM
+from .tools import REGISTRY
+
+console = Console()
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="jarvis", description="Local personal assistant")
+    parser.add_argument("-c", "--command", help="run a single message and exit")
+    parser.add_argument("-m", "--model", help="override the model from config.toml")
+    args = parser.parse_args()
+
+    config = Config.load()
+    if args.model:
+        config.model = args.model
+
+    llm = LLM(
+        host=config.host, model=config.model, think=config.think, num_ctx=config.num_ctx
+    )
+    try:
+        models = llm.available_models()
+    except Exception:
+        console.print(
+            f"[red]Can't reach Ollama at {config.host}.[/] Start it with: [bold]ollama serve[/]"
+        )
+        sys.exit(1)
+    if config.model not in models and f"{config.model}:latest" not in models:
+        console.print(
+            f"[red]Model '{config.model}' is not installed.[/] "
+            f"Run: [bold]ollama pull {config.model}[/]"
+        )
+        if models:
+            console.print(f"[dim]Installed: {', '.join(models)}[/dim]")
+        sys.exit(1)
+    llm.sync_capabilities()
+
+    def on_text(chunk: str) -> None:
+        print(chunk, end="", flush=True)
+
+    def on_tool(name: str, tool_args: dict[str, Any]) -> None:
+        rendered = ", ".join(f"{k}={v!r}" for k, v in tool_args.items())
+        console.print(f"\n[dim]⚙ {name}({rendered})[/dim]")
+
+    def confirm(name: str, tool_args: dict[str, Any]) -> bool:
+        return Confirm.ask(f"[yellow]Allow {name}?[/yellow]", default=False)
+
+    agent = Agent(config, llm, on_text=on_text, on_tool=on_tool, confirm=confirm)
+
+    if args.command:
+        agent.run_turn(args.command)
+        print()
+        return
+
+    console.print(
+        f"[bold]{config.name}[/bold] ready — model [cyan]{config.model}[/cyan], "
+        f"{len(REGISTRY)} tools. /tools to list them, /reset to clear, /quit to exit."
+    )
+    while True:
+        try:
+            user = console.input("\n[bold cyan]you ▸ [/bold cyan]").strip()
+        except (KeyboardInterrupt, EOFError):
+            print()
+            break
+        if not user:
+            continue
+        if user in ("/quit", "/exit"):
+            break
+        if user == "/reset":
+            agent.reset()
+            console.print("[dim]context cleared[/dim]")
+            continue
+        if user == "/tools":
+            for t in REGISTRY.values():
+                console.print(f"[dim]- {t.name}: {t.description.splitlines()[0]}[/dim]")
+            continue
+        console.print(f"[bold magenta]{config.name.lower()} ▸ [/bold magenta]", end="")
+        try:
+            agent.run_turn(user)
+        except KeyboardInterrupt:
+            console.print("\n[dim]interrupted[/dim]")
+        print()
+
+
+if __name__ == "__main__":
+    main()

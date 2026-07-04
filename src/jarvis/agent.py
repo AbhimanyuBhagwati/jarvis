@@ -1,0 +1,83 @@
+"""The agent loop: the model decides, tools execute, results feed back in."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any, Callable
+
+from .config import Config
+from .llm import LLM
+from .tools import REGISTRY, tool_specs
+
+SYSTEM_PROMPT = """\
+You are {name}, {user}'s personal assistant, running fully locally on their Mac.
+
+Today is {today}.
+
+Be concise and direct — answer like a sharp assistant, not an essayist.
+Use tools whenever they help, and never claim you did something a tool did not
+actually do. If a tool fails, say so plainly and suggest what to try instead.
+"""
+
+ConfirmFn = Callable[[str, dict[str, Any]], bool]
+
+
+class Agent:
+    def __init__(
+        self,
+        config: Config,
+        llm: LLM,
+        on_text: Callable[[str], None],
+        on_tool: Callable[[str, dict[str, Any]], None] | None = None,
+        confirm: ConfirmFn | None = None,
+    ):
+        self.config = config
+        self.llm = llm
+        self.on_text = on_text
+        self.on_tool = on_tool
+        self.confirm = confirm
+        self.messages: list[dict[str, Any]] = []
+        self.reset()
+
+    def reset(self) -> None:
+        self.messages = [
+            {
+                "role": "system",
+                "content": SYSTEM_PROMPT.format(
+                    name=self.config.name,
+                    user=self.config.user,
+                    today=datetime.now().strftime("%A, %B %d, %Y"),
+                ),
+            }
+        ]
+
+    def run_turn(self, user_input: str) -> None:
+        self.messages.append({"role": "user", "content": user_input})
+        for _ in range(self.config.max_steps):
+            result = self.llm.stream_turn(self.messages, tool_specs(), self.on_text)
+            assistant: dict[str, Any] = {"role": "assistant", "content": result.content}
+            if result.tool_calls:
+                assistant["tool_calls"] = result.tool_calls
+            self.messages.append(assistant)
+            if not result.tool_calls:
+                return
+            for call in result.tool_calls:
+                name = call["function"]["name"]
+                args = call["function"]["arguments"]
+                self.messages.append(
+                    {"role": "tool", "tool_name": name, "content": self._execute(name, args)}
+                )
+        self.on_text("\n(stopped: hit the max tool steps for one message)")
+
+    def _execute(self, name: str, args: dict[str, Any]) -> str:
+        tool = REGISTRY.get(name)
+        if tool is None:
+            return f"Error: unknown tool '{name}'"
+        if self.on_tool:
+            self.on_tool(name, args)
+        if tool.requires_confirmation and self.confirm and not self.confirm(name, args):
+            return "The user declined this action."
+        try:
+            return str(tool.fn(**args))
+        except Exception as e:
+            return f"Error running {name}: {e}"
