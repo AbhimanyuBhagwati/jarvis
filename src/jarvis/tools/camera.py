@@ -30,8 +30,9 @@ def look_through_camera(question: str = "Describe what you see.") -> str:
     that single frame. There is no ongoing camera feed: every new question
     about the scene requires calling this again. `question` must be about
     the scene itself ("Is there a person?", "What am I holding?") — never a
-    question aimed at the user. If the user just says "open the camera",
-    use the default question."""
+    question aimed at the user. The person visible in front of the Mac is
+    almost always the user themself. If the user just says "open the
+    camera", use the default question."""
     import ollama
 
     snap = shutil.which("imagesnap") or "/opt/homebrew/bin/imagesnap"
