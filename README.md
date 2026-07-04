@@ -96,5 +96,6 @@ into durable facts, deduplicated by cosine similarity. `~/.jarvis/memory.db`.
 - [x] Phase 5 (core, pulled forward) — self-evolution: nightly `jarvis reflect` consolidates facts (archive-first, size-change guard) and distills a persona briefing injected into every session's system prompt
 - [ ] Phase 3.5 — email drafting (Gmail via MCP), digest feedback loop (thumbs up/down adjusts interests)
 - [x] Phase 4 (v1) — `jarvis voice`: push-to-talk mic → Whisper (mlx-whisper) → agent → Kokoro TTS; plus `send_imessage` tool (confirmation-gated)
-- [x] Phase 4b — `jarvis voice --wake`: hands-free "hey jarvis" activation (openWakeWord) with silence-based end-of-speech, and sentence-streamed TTS (speech starts on the first complete sentence)
+- [x] Phase 4b — `jarvis voice --wake`: hands-free "hey jarvis" activation (openWakeWord) with silence-based end-of-speech, sentence-streamed TTS, live partial transcription, and follow-up windows (no wake word needed mid-conversation)
+- [x] Phase 4c — voice system control: volume, mute, brightness, dark mode, screenshots, Wi-Fi, lock/sleep (sleep gated), system status, open/quit apps, and running the user's macOS Shortcuts
 - [ ] Phase 5b — trip-planner agent, digest feedback loop, LoRA fine-tuning on accumulated preferences (MLX)
