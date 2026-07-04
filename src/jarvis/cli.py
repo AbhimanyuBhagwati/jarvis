@@ -254,8 +254,74 @@ def _voice_loop(
         finally:
             streamer["current"] = None
         print()
+        from .tools.dictate import state as dictation
+
+        if dictation["active"]:
+            _dictation_loop(vio, config, dictation)
         follow_up = True
     _update_memory(llm)
+
+
+def _dictation_loop(vio, config: Config, state: dict) -> None:
+    """Hands-free note-taking: speech becomes note content, not commands.
+    Pausing prompts 'keep writing, save, or something else?'; silence after
+    that saves everything and stands down."""
+    from .tools.notes import write_note
+
+    title = state["title"]
+    state["active"] = False
+    stop_words = {
+        "stop", "stop dictation", "save", "save it", "save the note",
+        "done", "that's it", "that's all", "quit", "leave it",
+    }
+    lines: list[str] = []
+
+    def show_partial(text: str) -> None:
+        print(f"\r\x1b[2K\x1b[2m✎ {text.strip()[-90:]}\x1b[0m", end="", flush=True)
+
+    console.print(
+        f"[bold]✎ dictating[/bold] to '[cyan]{title}[/cyan]' — just speak; "
+        "pause or say 'save' when done."
+    )
+    while True:
+        try:
+            heard = vio.listen(stop="silence", on_partial=show_partial, start_timeout=8.0)
+        except (KeyboardInterrupt, EOFError):
+            print()
+            break
+        print("\r\x1b[2K", end="")
+        if heard:
+            if heard.lower().strip(" .,!?") in stop_words:
+                break
+            lines.append(heard)
+            console.print(f"[dim]✎ {heard}[/dim]")
+            continue
+        if not lines:
+            break  # armed but never spoke; nothing to ask about
+        question = "Keep writing, save, or something else?"
+        console.print(f"[dim]{question}[/dim]")
+        try:
+            vio.speak(question)
+            answer = vio.listen(stop="silence", start_timeout=6.0).lower()
+        except (KeyboardInterrupt, EOFError):
+            answer = ""
+        if any(w in answer for w in ("keep", "continue", "more", "writing", "yes")):
+            continue
+        if not answer or any(
+            w in answer for w in ("save", "done", "stop", "leave", "quit")
+        ):
+            break  # explicit save, or no response — save everything, as asked
+        lines.append(answer)  # anything else was probably more content
+    if lines:
+        write_note(title, "\n".join(lines))
+        outcome = f"Saved {len(lines)} lines to '{title}'."
+        console.print(f"[dim]{outcome}[/dim]")
+        try:
+            vio.speak(outcome)
+        except Exception:
+            pass
+    else:
+        console.print("[dim]nothing dictated[/dim]")
 
 
 def _update_memory(llm: LLM) -> None:
