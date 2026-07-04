@@ -183,18 +183,31 @@ def _voice_loop(config: Config, llm: LLM, wake: bool, on_tool, confirm) -> None:
     def show_partial(text: str) -> None:
         print(f"\r\x1b[2K\x1b[2m{text.strip()[-90:]}\x1b[0m", end="", flush=True)
 
+    follow_up = False
     while True:
         try:
-            if wake:
+            if wake and follow_up:
+                console.print("[dim]listening for a follow-up…[/dim]")
+                heard = vio.listen(
+                    stop="silence",
+                    on_partial=show_partial,
+                    start_timeout=config.follow_up_seconds,
+                )
+                print("\r\x1b[2K", end="")
+                if not heard:
+                    follow_up = False  # window expired; require the wake word again
+                    continue
+            elif wake:
                 console.print('\n[dim]waiting for "hey jarvis"…[/dim]')
                 vio.wait_for_wake()
                 console.print("[red]● listening…[/red]")
                 heard = vio.listen(stop="silence", on_partial=show_partial)
+                print("\r\x1b[2K", end="")
             else:
                 console.input("\n[dim]⏎ to talk[/dim]")
                 console.print("[red]● recording — ⏎ to stop[/red]")
                 heard = vio.listen(stop="enter", on_partial=show_partial)
-            print("\r\x1b[2K", end="")
+                print("\r\x1b[2K", end="")
         except (KeyboardInterrupt, EOFError):
             print()
             break
@@ -213,6 +226,7 @@ def _voice_loop(config: Config, llm: LLM, wake: bool, on_tool, confirm) -> None:
         finally:
             streamer["current"] = None
         print()
+        follow_up = True
     _update_memory(llm)
 
 

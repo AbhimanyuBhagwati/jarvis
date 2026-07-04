@@ -55,11 +55,12 @@ class VoiceIO:
         self.transcribe(np.zeros(3200, dtype=np.float32))
         self._ensure_kokoro()
 
-    def listen(self, stop: str = "enter", on_partial=None) -> str:
+    def listen(self, stop: str = "enter", on_partial=None, start_timeout: float | None = None) -> str:
         """Record and transcribe. stop='enter' records until Enter is
         pressed; stop='silence' stops ~0.9s after speech ends. on_partial
         receives rolling transcriptions while recording so the user sees
-        their words live."""
+        their words live. start_timeout gives up (returns "") if speech
+        hasn't begun within that many seconds — used for follow-up windows."""
         import numpy as np
         import sounddevice as sd
 
@@ -82,6 +83,7 @@ class VoiceIO:
 
         partial_every = int(1.5 * SAMPLE_RATE / 1280)
         silence_needed = int(0.9 * SAMPLE_RATE / 1280)
+        start_limit = int(start_timeout * SAMPLE_RATE / 1280) if start_timeout else None
         quiet = 0
         started = False
         last_partial = 0
@@ -102,6 +104,8 @@ class VoiceIO:
                         quiet += 1
                         if quiet >= silence_needed:
                             break
+                    elif start_limit and i >= start_limit:
+                        break  # follow-up window expired with no speech
                 if (
                     on_partial
                     and (started or stop == "enter")
