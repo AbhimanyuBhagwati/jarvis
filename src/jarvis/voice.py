@@ -47,24 +47,76 @@ class VoiceIO:
         )
         return self._tts
 
-    def listen(self) -> str:
-        """Record from the mic until Enter is pressed, then transcribe."""
+    def warmup(self) -> None:
+        """Load STT and TTS weights up front — the Whisper load alone is
+        ~15s, and it must not land on the user's first utterance."""
+        import numpy as np
+
+        self.transcribe(np.zeros(3200, dtype=np.float32))
+        self._ensure_kokoro()
+
+    def listen(self, stop: str = "enter", on_partial=None) -> str:
+        """Record and transcribe. stop='enter' records until Enter is
+        pressed; stop='silence' stops ~0.9s after speech ends. on_partial
+        receives rolling transcriptions while recording so the user sees
+        their words live."""
         import numpy as np
         import sounddevice as sd
 
         frames: list = []
-        stream = sd.InputStream(
-            samplerate=SAMPLE_RATE,
-            channels=1,
-            dtype="float32",
-            callback=lambda indata, *_: frames.append(indata.copy()),
-        )
-        with stream:
-            input()  # recording until Enter
-        if not frames:
+        done = threading.Event()
+        if stop == "enter":
+            threading.Thread(target=lambda: (input(), done.set()), daemon=True).start()
+
+        transcriber = threading.Lock()
+
+        def run_partial(snapshot) -> None:
+            if not transcriber.acquire(blocking=False):
+                return  # previous partial still running; skip this tick
+            try:
+                text = self.transcribe(snapshot)
+                if text and not done.is_set() and on_partial:
+                    on_partial(text)
+            finally:
+                transcriber.release()
+
+        partial_every = int(1.5 * SAMPLE_RATE / 1280)
+        silence_needed = int(0.9 * SAMPLE_RATE / 1280)
+        quiet = 0
+        started = False
+        last_partial = 0
+        with sd.InputStream(
+            samplerate=SAMPLE_RATE, channels=1, dtype="float32", blocksize=1280
+        ) as stream:
+            for i in range(int(60 * SAMPLE_RATE / 1280)):
+                data, _ = stream.read(1280)
+                frames.append(data.copy())
+                if stop == "enter" and done.is_set():
+                    break
+                if stop == "silence":
+                    rms = float(np.sqrt((data**2).mean()))
+                    if rms > 0.02:
+                        started = True
+                        quiet = 0
+                    elif started:
+                        quiet += 1
+                        if quiet >= silence_needed:
+                            break
+                if (
+                    on_partial
+                    and (started or stop == "enter")
+                    and i - last_partial >= partial_every
+                ):
+                    last_partial = i
+                    snapshot = np.concatenate(frames)[:, 0]
+                    threading.Thread(
+                        target=run_partial, args=(snapshot,), daemon=True
+                    ).start()
+        done.set()
+        if not frames or (stop == "silence" and not started):
             return ""
-        audio = np.concatenate(frames)[:, 0]
-        return self.transcribe(audio)
+        with transcriber:  # never run final + partial inference concurrently
+            return self.transcribe(np.concatenate(frames)[:, 0])
 
     def transcribe(self, audio) -> str:
         import mlx_whisper
@@ -122,34 +174,6 @@ class VoiceIO:
                 data, _ = stream.read(1280)
                 if self.wake_score(data[:, 0]) > threshold:
                     return
-
-    def listen_until_silence(self, max_seconds: int = 30) -> str:
-        """Record until ~1.2s of silence after speech started, then transcribe."""
-        import numpy as np
-        import sounddevice as sd
-
-        frames = []
-        silence_frames_needed = int(1.2 * SAMPLE_RATE / 1280)
-        quiet = 0
-        started = False
-        with sd.InputStream(
-            samplerate=SAMPLE_RATE, channels=1, dtype="float32", blocksize=1280
-        ) as stream:
-            for _ in range(int(max_seconds * SAMPLE_RATE / 1280)):
-                data, _ = stream.read(1280)
-                frames.append(data.copy())
-                rms = float(np.sqrt((data**2).mean()))
-                if rms > 0.02:
-                    started = True
-                    quiet = 0
-                elif started:
-                    quiet += 1
-                    if quiet >= silence_frames_needed:
-                        break
-        if not started:
-            return ""
-        return self.transcribe(np.concatenate(frames)[:, 0])
-
 
 _SENTENCE_RE = re.compile(r"(?<=[.!?])\s+")
 

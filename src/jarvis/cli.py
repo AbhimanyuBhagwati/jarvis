@@ -163,6 +163,9 @@ def _voice_loop(config: Config, llm: LLM, wake: bool, on_tool, confirm) -> None:
             streamer["current"].feed(chunk)
 
     agent = Agent(config, llm, on_text=on_text, on_tool=on_tool, confirm=confirm)
+    console.print("[dim]warming up voice models…[/dim]", end="", flush=True)
+    vio.warmup()
+    print("\r\x1b[2K", end="")
     if wake:
         console.print(
             f"[bold]{config.name}[/bold] listening — say [bold]\"hey jarvis\"[/bold], Ctrl-C to quit."
@@ -171,16 +174,21 @@ def _voice_loop(config: Config, llm: LLM, wake: bool, on_tool, confirm) -> None:
         console.print(
             f"[bold]{config.name}[/bold] voice mode — ⏎ to talk, ⏎ again to stop, Ctrl-C to quit."
         )
+
+    def show_partial(text: str) -> None:
+        print(f"\r\x1b[2K\x1b[2m{text.strip()[-90:]}\x1b[0m", end="", flush=True)
+
     while True:
         try:
             if wake:
                 vio.wait_for_wake()
                 console.print("\n[red]● listening…[/red]")
-                heard = vio.listen_until_silence()
+                heard = vio.listen(stop="silence", on_partial=show_partial)
             else:
                 console.input("\n[dim]⏎ to talk[/dim]")
                 console.print("[red]● recording — ⏎ to stop[/red]")
-                heard = vio.listen()
+                heard = vio.listen(stop="enter", on_partial=show_partial)
+            print("\r\x1b[2K", end="")
         except (KeyboardInterrupt, EOFError):
             print()
             break
