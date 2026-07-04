@@ -24,9 +24,10 @@ def main() -> None:
     parser.add_argument(
         "action",
         nargs="?",
-        choices=["digest", "reflect", "schedule"],
+        choices=["digest", "reflect", "schedule", "voice"],
         help="digest: build the morning digest now; reflect: consolidate memory and "
-        "refresh the persona; schedule: install the daily digest + reflection jobs",
+        "refresh the persona; schedule: install the daily digest + reflection jobs; "
+        "voice: push-to-talk conversation",
     )
     parser.add_argument("-c", "--command", help="run a single message and exit")
     parser.add_argument("-m", "--model", help="override the model from config.toml")
@@ -95,6 +96,10 @@ def main() -> None:
 
     agent = Agent(config, llm, on_text=on_text, on_tool=on_tool, confirm=confirm)
 
+    if args.action == "voice":
+        _voice_loop(agent, config, llm)
+        return
+
     if args.command:
         agent.run_turn(args.command)
         print()
@@ -130,6 +135,45 @@ def main() -> None:
         except KeyboardInterrupt:
             console.print("\n[dim]interrupted[/dim]")
         print()
+    _update_memory(llm)
+
+
+def _voice_loop(agent: Agent, config: Config, llm: LLM) -> None:
+    from .voice import VoiceIO
+
+    vio = VoiceIO(config)
+    console.print(
+        f"[bold]{config.name}[/bold] voice mode — ⏎ to talk, ⏎ again to stop, Ctrl-C to quit."
+    )
+    while True:
+        try:
+            console.input("\n[dim]⏎ to talk[/dim]")
+            console.print("[red]● recording — ⏎ to stop[/red]")
+            heard = vio.listen()
+        except (KeyboardInterrupt, EOFError):
+            print()
+            break
+        if not heard:
+            console.print("[dim](heard nothing)[/dim]")
+            continue
+        console.print(f"[bold cyan]you ▸ [/bold cyan]{heard}")
+        console.print(f"[bold magenta]{config.name.lower()} ▸ [/bold magenta]", end="")
+        start = len(agent.messages)
+        try:
+            agent.run_turn(heard)
+        except KeyboardInterrupt:
+            console.print("\n[dim]interrupted[/dim]")
+        print()
+        # Speak only what the assistant actually said this turn.
+        reply = " ".join(
+            m["content"]
+            for m in agent.messages[start:]
+            if m["role"] == "assistant" and m.get("content")
+        )
+        try:
+            vio.speak(reply)
+        except Exception as e:
+            console.print(f"[dim]tts failed: {e}[/dim]")
     _update_memory(llm)
 
 

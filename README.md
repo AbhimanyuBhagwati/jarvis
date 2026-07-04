@@ -95,5 +95,6 @@ into durable facts, deduplicated by cosine similarity. `~/.jarvis/memory.db`.
 - [x] Phase 3 — proactive: `jarvis digest` (arXiv + RSS scored against interests + memory facts, composed into a dated note) and `jarvis schedule` (launchd job, daily at `digest_hour`; requires Ollama running at login)
 - [x] Phase 5 (core, pulled forward) — self-evolution: nightly `jarvis reflect` consolidates facts (archive-first, size-change guard) and distills a persona briefing injected into every session's system prompt
 - [ ] Phase 3.5 — email drafting (Gmail via MCP), digest feedback loop (thumbs up/down adjusts interests)
-- [ ] Phase 4 — voice: openWakeWord → whisper.cpp → agent → Kokoro TTS, streaming end to end
-- [ ] Phase 5b — trip-planner agent, LoRA fine-tuning on accumulated preferences (MLX)
+- [x] Phase 4 (v1) — `jarvis voice`: push-to-talk mic → Whisper (mlx-whisper) → agent → Kokoro TTS; plus `send_imessage` tool (confirmation-gated)
+- [ ] Phase 4b — wake word (openWakeWord), sentence-streamed TTS for lower latency
+- [ ] Phase 5b — trip-planner agent, digest feedback loop, LoRA fine-tuning on accumulated preferences (MLX)

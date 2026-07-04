@@ -30,6 +30,8 @@ class Config:
     )
     digest_hour: int = 8
     reflect_hour: int = 3
+    stt_model: str = "mlx-community/whisper-large-v3-turbo"
+    tts_voice: str = "bm_george"
 
     @classmethod
     def load(cls) -> Config:
