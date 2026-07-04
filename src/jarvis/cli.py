@@ -163,7 +163,7 @@ def _voice_loop(config: Config, llm: LLM, wake: bool, on_tool, confirm) -> None:
             streamer["current"].feed(chunk)
 
     agent = Agent(config, llm, on_text=on_text, on_tool=on_tool, confirm=confirm)
-    console.print("[dim]warming up voice models…[/dim]", end="", flush=True)
+    console.print("[dim]warming up voice models…[/dim]", end="")
     vio.warmup()
     print("\r\x1b[2K", end="")
     if wake:
