@@ -102,9 +102,10 @@ def main() -> None:
     for line in mount_configured_servers(config):
         console.print(f"[dim]{line}[/dim]")
 
-    from .custom import register_consult_tools
+    from .custom import generalist_tool_names, register_consult_tools
 
     register_consult_tools(config, llm, exclude=args.target)
+    main_tools = generalist_tool_names(config)
 
     def on_tool(name: str, tool_args: dict[str, Any]) -> None:
         rendered = ", ".join(f"{k}={v!r}" for k, v in tool_args.items())
@@ -114,7 +115,7 @@ def main() -> None:
         return Confirm.ask(f"[yellow]Allow {name}?[/yellow]", default=False)
 
     if args.action == "voice":
-        _voice_loop(config, llm, args.wake, on_tool, confirm)
+        _voice_loop(config, llm, args.wake, on_tool, confirm, main_tools)
         return
 
     if args.action == "agent":
@@ -129,7 +130,10 @@ def main() -> None:
             sys.exit(1)
         label = args.target
     else:
-        agent = Agent(config, llm, on_text=on_text, on_tool=on_tool, confirm=confirm)
+        agent = Agent(
+            config, llm, on_text=on_text, on_tool=on_tool, confirm=confirm,
+            tool_names=main_tools,
+        )
         label = config.name
 
     if args.command:
@@ -170,7 +174,9 @@ def main() -> None:
     _update_memory(llm)
 
 
-def _voice_loop(config: Config, llm: LLM, wake: bool, on_tool, confirm) -> None:
+def _voice_loop(
+    config: Config, llm: LLM, wake: bool, on_tool, confirm, main_tools=None
+) -> None:
     from .voice import SpeechStreamer, VoiceIO
 
     vio = VoiceIO(config)
@@ -181,7 +187,10 @@ def _voice_loop(config: Config, llm: LLM, wake: bool, on_tool, confirm) -> None:
         if streamer["current"] is not None:
             streamer["current"].feed(chunk)
 
-    agent = Agent(config, llm, on_text=on_text, on_tool=on_tool, confirm=confirm)
+    agent = Agent(
+        config, llm, on_text=on_text, on_tool=on_tool, confirm=confirm,
+        tool_names=main_tools,
+    )
     console.print("[dim]warming up voice models…[/dim]", end="")
     vio.warmup()
     print("\r\x1b[2K", end="")

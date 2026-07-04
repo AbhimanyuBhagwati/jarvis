@@ -20,6 +20,22 @@ from .llm import LLM
 from .tools import REGISTRY, Tool
 
 
+# Tools any agent may use even when specialists also list them.
+SHARED_TOOLS = {"remember", "recall", "current_datetime", "web_search"}
+
+
+def generalist_tool_names(config: Config) -> list[str] | None:
+    """The main assistant's tool list: everything except tools claimed by a
+    specialist. Forces delegation through consult_<name>, so specialist
+    protocols (goal checks, honest ranges) actually apply."""
+    claimed: set[str] = set()
+    for spec in config.agents.values():
+        claimed |= set(spec.get("tools", [])) - SHARED_TOOLS
+    if not claimed:
+        return None
+    return [n for n in REGISTRY if n not in claimed]
+
+
 def build_agent(
     name: str,
     config: Config,

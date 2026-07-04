@@ -105,13 +105,37 @@ class Agent:
                 if result.content:
                     memory.log("assistant", result.content)
                 return
-            for call in result.tool_calls:
-                name = call["function"]["name"]
-                args = call["function"]["arguments"]
-                self.messages.append(
-                    {"role": "tool", "tool_name": name, "content": self._execute(name, args)}
-                )
+            self.messages.extend(self._run_tools(result.tool_calls))
         self.on_text("\n(stopped: hit the max tool steps for one message)")
+
+    def _run_tools(self, calls: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Execute a batch of tool calls — in parallel when safe (no
+        confirmation gates involved), preserving result order."""
+        gated = any(
+            (t := REGISTRY.get(c["function"]["name"])) is None or t.requires_confirmation
+            for c in calls
+        )
+        if len(calls) == 1 or gated:
+            outputs = [
+                self._execute(c["function"]["name"], c["function"]["arguments"])
+                for c in calls
+            ]
+        else:
+            from concurrent.futures import ThreadPoolExecutor
+
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                outputs = list(
+                    pool.map(
+                        lambda c: self._execute(
+                            c["function"]["name"], c["function"]["arguments"]
+                        ),
+                        calls,
+                    )
+                )
+        return [
+            {"role": "tool", "tool_name": c["function"]["name"], "content": out}
+            for c, out in zip(calls, outputs)
+        ]
 
     def _execute(self, name: str, args: dict[str, Any]) -> str:
         tool = REGISTRY.get(name)
