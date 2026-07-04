@@ -53,8 +53,8 @@ CLI (cli.py)  →  Agent loop (agent.py)  →  LLM wrapper (llm.py)  →  Ollama
 ## Roadmap
 
 - [x] Phase 0 — agent loop, tool registry, CLI chat, starter tools (time, Apple Music)
-- [ ] Phase 1 — real tools: Calendar (EventKit), notes (markdown folder), web search; MCP client support
-- [ ] Phase 2 — memory: SQLite + vector index (`nomic-embed-text`), fact extraction, retrieval into context
+- [x] Phase 1 — real tools: Calendar (EventKit), notes (markdown folder), web search (DuckDuckGo)
+- [ ] Phase 2 — memory: SQLite + vector index (`nomic-embed-text`), fact extraction, retrieval into context; MCP client support
 - [ ] Phase 3 — proactive: scheduler, morning news + arXiv digest scored by interest profile, email drafting (Gmail API)
 - [ ] Phase 4 — voice: openWakeWord → whisper.cpp → agent → Kokoro TTS, streaming end to end
 - [ ] Phase 5 — self-evolution: nightly reflection job, digest feedback loop, trip-planner agent

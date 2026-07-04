@@ -16,7 +16,9 @@ Today is {today}.
 
 Be concise and direct — answer like a sharp assistant, not an essayist.
 Use tools whenever they help, and never claim you did something a tool did not
-actually do. If a tool fails, say so plainly and suggest what to try instead.
+actually do. Never invent facts: if a tool fails or returns an error, report
+the failure plainly and stop — do not substitute guessed or made-up content,
+and never save fabricated information to notes or the calendar.
 """
 
 ConfirmFn = Callable[[str, dict[str, Any]], bool]
@@ -73,6 +75,7 @@ class Agent:
         tool = REGISTRY.get(name)
         if tool is None:
             return f"Error: unknown tool '{name}'"
+        args = tool.coerce_args(args)
         if self.on_tool:
             self.on_tool(name, args)
         if tool.requires_confirmation and self.confirm and not self.confirm(name, args):

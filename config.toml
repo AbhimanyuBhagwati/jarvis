@@ -19,3 +19,6 @@ user = "Abhi"
 
 # Max tool-call rounds per user message before the agent stops itself.
 max_steps = 8
+
+# Where markdown notes live (Obsidian-compatible plain files).
+notes_dir = "~/Documents/JarvisNotes"

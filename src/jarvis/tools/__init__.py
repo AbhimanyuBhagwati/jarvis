@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import inspect
 from dataclasses import dataclass
-from typing import Any, Callable
+from typing import Any, Callable, get_type_hints
 
 _JSON_TYPES = {str: "string", int: "integer", float: "number", bool: "boolean"}
 
@@ -23,7 +23,24 @@ class Tool:
     name: str
     description: str
     parameters: dict[str, Any]
+    arg_types: dict[str, type]
     requires_confirmation: bool
+
+    def coerce_args(self, args: dict[str, Any]) -> dict[str, Any]:
+        """Models often pass numbers and booleans as strings; fix them up."""
+        out: dict[str, Any] = {}
+        for key, value in args.items():
+            t = self.arg_types.get(key)
+            if t is bool and isinstance(value, str):
+                out[key] = value.strip().lower() in ("true", "1", "yes")
+            elif t in (int, float) and not isinstance(value, t):
+                try:
+                    out[key] = t(value)
+                except (TypeError, ValueError):
+                    out[key] = value
+            else:
+                out[key] = value
+        return out
 
 
 REGISTRY: dict[str, Tool] = {}
@@ -36,6 +53,11 @@ def tool(fn: Callable | None = None, *, requires_confirmation: bool = False):
             name=f.__name__,
             description=inspect.getdoc(f) or f.__name__,
             parameters=_schema_for(f),
+            arg_types={
+                name: hint
+                for name, hint in get_type_hints(f).items()
+                if hint in _JSON_TYPES
+            },
             requires_confirmation=requires_confirmation,
         )
         return f
@@ -44,10 +66,13 @@ def tool(fn: Callable | None = None, *, requires_confirmation: bool = False):
 
 
 def _schema_for(fn: Callable) -> dict[str, Any]:
+    # get_type_hints resolves string annotations from `from __future__ import
+    # annotations`; raw param.annotation would be the string "int", not int.
+    hints = get_type_hints(fn)
     props: dict[str, Any] = {}
     required: list[str] = []
     for param in inspect.signature(fn).parameters.values():
-        props[param.name] = {"type": _JSON_TYPES.get(param.annotation, "string")}
+        props[param.name] = {"type": _JSON_TYPES.get(hints.get(param.name), "string")}
         if param.default is inspect.Parameter.empty:
             required.append(param.name)
     return {"type": "object", "properties": props, "required": required}
@@ -67,4 +92,4 @@ def tool_specs() -> list[dict[str, Any]]:
     ]
 
 
-from . import music, system  # noqa: E402,F401  (import registers the tools)
+from . import calendar, music, notes, system, web  # noqa: E402,F401  (import registers the tools)

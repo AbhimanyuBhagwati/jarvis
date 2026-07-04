@@ -18,6 +18,7 @@ class Config:
     think: bool | None = None
     num_ctx: int = 32768
     max_steps: int = 8
+    notes_dir: str = "~/Documents/JarvisNotes"
 
     @classmethod
     def load(cls) -> Config:
