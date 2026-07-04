@@ -1,102 +1,186 @@
 # Jarvis
 
-A local-first personal AI assistant. Everything runs on this Mac — the model
-(via Ollama), the tools, and eventually the memory. No cloud required.
+A local-first personal AI assistant that lives on this Mac. It talks, listens,
+sees, remembers, learns, and acts — and nothing ever leaves the machine: the
+language models, the voice pipeline, the vision, your food photos, your
+memory database. All of it runs on the M3 Max.
 
-## Setup
+Built in one very long day (July 3–4, 2026). **Open
+[docs/architecture.html](docs/architecture.html) for the interactive map** —
+a draggable graph of every module, the pipelines, the full tool catalog, and
+the 16 local-model failure modes we found and fixed along the way.
+
+## What it can do
+
+- **Converse by voice, hands-free** — say *"hey jarvis"*, talk naturally,
+  follow up without repeating the wake word. Your words appear live as you
+  speak; replies start speaking mid-generation (~1s).
+- **Control the Mac** — volume, brightness, dark mode, screenshots, Wi-Fi,
+  lock/sleep, open/quit apps, run your macOS Shortcuts.
+- **Play music** — YouTube Music search + playback in the browser
+  (`music = "apple"` in config switches back to Apple Music).
+- **Calendar** — read and create events via EventKit (works with Google
+  Calendar through macOS Internet Accounts).
+- **Notes** — write, read, search, open; plus **dictation mode**: "take a
+  note" and everything you say becomes note content until you pause; silence
+  auto-saves.
+- **See** — *"look at me — do I seem tired?"* captures a camera frame and
+  answers via the local vision model. Food photos texted to yourself get
+  found, analyzed, and logged as meals with calories/macros.
+- **Remember and learn** — every conversation feeds a fact store; a nightly
+  reflection job consolidates memory and rewrites a persona briefing that
+  shapes every future conversation. Say "remember…", "what do you know about
+  me?", "forget that".
+- **Be proactive** — a personalized arXiv + news digest every morning at
+  8:00, a movies/shows/events "weekend radar" every Friday at 17:00, memory
+  reflection at 3:00. All scheduled via launchd (they run on wake if the Mac
+  slept through the hour).
+- **Specialist agents** — a dietitian, a personal trainer, and a
+  motivational coach, each with its own instructions and tools on the shared
+  runtime. Main Jarvis routes to them automatically, or talk directly:
+  `jarvis agent diet`.
+- **Search + read the web** — DuckDuckGo search plus full-page reading via
+  an MCP server. Trip planning composes these: it asks your preferences,
+  researches, and saves a day-by-day itinerary note.
+- **iMessage** — send messages (always asks confirmation first).
+
+## Quickstart
 
 ```sh
-ollama serve                 # if not already running
-ollama pull qwen3:30b-instruct   # the daily-driver model (~19 GB)
+ollama serve                       # or set the Ollama app to open at login
+ollama pull qwen3:30b-instruct     # chat brain (~19 GB) — gemma4 (vision) and
+                                   # nomic-embed-text are likely already present
 uv sync
-uv run jarvis
+uv run jarvis                      # text chat
+uv run jarvis voice --wake         # the real experience
 ```
 
-One-shot mode for scripting and testing:
+All commands:
 
-```sh
-uv run jarvis -c "what time is it?"
-uv run jarvis -m qwen3:4b -c "hi"     # override the model
+| Command | What |
+|---|---|
+| `jarvis` | text chat REPL (`/tools`, `/reset`, `/quit`) |
+| `jarvis -c "…"` | one-shot message |
+| `jarvis voice` | push-to-talk voice (⏎ to start/stop) |
+| `jarvis voice --wake` | hands-free: "hey jarvis" + follow-up windows |
+| `jarvis agent diet\|trainer\|coach` | talk to a specialist directly |
+| `jarvis digest` | build the morning digest now |
+| `jarvis suggest` | build the weekend radar now |
+| `jarvis reflect` | consolidate memory + refresh persona now |
+| `jarvis schedule` | (re)install the three launchd jobs |
+
+## How it works (short version)
+
+```
+you (voice/text) → cli.py → Agent loop (agent.py) → LLM wrapper (llm.py) → Ollama
+                                 ↓                        ↓
+                        tool registry (tools/)     memory (SQLite + embeddings)
+                                 ↓
+             specialists via consult_* (custom.py: [agents.*] in config.toml)
 ```
 
-Configuration lives in [config.toml](config.toml) — model, assistant name,
-thinking mode, tool-step limit.
+- **The agent loop is homegrown** (~120 lines): stream the model, execute
+  tool calls (in parallel when safe), feed results back, repeat. No
+  LangChain.
+- **Tools are plain functions** with an `@tool` decorator — type hints
+  become the JSON schema, the docstring is what the model reads. Anything
+  that acts on the world (send, delete, sleep) registers with
+  `requires_confirmation=True` and the CLI asks y/n first; gated tools
+  refuse to run in headless scheduled jobs.
+- **Specialists are config, not code**: an `[agents.name]` block with a
+  prompt and a tool whitelist. Each also becomes a `consult_name` tool so
+  the main assistant can delegate. Tools claimed by a specialist are hidden
+  from the generalist, forcing real routing.
+- **Memory** ([memory.py](src/jarvis/memory.py)): every message logged;
+  session end distills durable facts *from your words only* (the model's own
+  text once laundered a fabrication into "fact"); every turn injects the
+  current time + top-3 relevant facts; nightly reflection merges duplicates
+  (archive-first, with a size-change guard) and rewrites the persona.
+- **Voice** ([voice.py](src/jarvis/voice.py)): openWakeWord ("hey jarvis")
+  → energy-VAD recording with live partial transcription → mlx-whisper
+  (GPU) → agent → sentence-streamed Kokoro TTS. Models warm at startup;
+  a repetition filter drops Whisper's music-induced hallucinations.
+- **Models** (all local, via Ollama): `qwen3:30b-instruct` chat brain,
+  `gemma4` vision (food photos, camera), `nomic-embed-text` embeddings,
+  Whisper large-v3-turbo STT, Kokoro TTS.
+- **MCP**: servers under `[mcp_servers.*]` mount their tools into the same
+  registry (fetch is on by default; a ready-to-uncomment Gmail block adds
+  ~15 mail tools once the OAuth walkthrough below is finished).
 
-macOS will show one-time automation permission prompts the first time a tool
-touches an app (e.g. Apple Music).
+## Configuration
 
-**Context window:** Ollama defaults to a small context. Once memory and more
-tools land, run the server with a bigger one:
+Everything lives in [config.toml](config.toml): model & context size,
+assistant/user names, TTS voice + speed, follow-up window, music backend,
+notes folder, digest interests & sources & hours, city (for local event
+suggestions), vision model, MCP servers, and the specialist agent
+definitions. Edit and restart — no code changes needed for any of it.
 
-```sh
-OLLAMA_CONTEXT_LENGTH=16384 ollama serve
-```
+## macOS permissions (one-time, per terminal app)
 
-## Gmail setup (one-time)
+| Permission | Enables |
+|---|---|
+| Microphone | voice mode |
+| Camera | `look_through_camera` |
+| Full Disk Access | food photos from Messages |
+| Screen Recording | screenshots |
+| Automation (Music, System Events, Messages) | prompts appear on first use |
+| Calendars | calendar tools — run one calendar query from your terminal to trigger the prompt |
+
+Also: set the **Ollama app to open at login** so the 3:00/8:00/17:00
+scheduled jobs work after reboots.
+
+## Gmail setup (one-time, currently paused)
 
 Jarvis talks to Gmail through the [Gmail AutoAuth MCP server](https://github.com/GongRzhe/Gmail-MCP-Server).
-Google requires a personal OAuth app — five minutes of console clicking:
+OAuth keys are already at `~/.gmail-mcp/gcp-oauth.keys.json` (project
+`elegant-cipher-501413-q6`). To finish:
 
-1. [console.cloud.google.com](https://console.cloud.google.com) → create a
-   project (name it anything, e.g. `jarvis`).
-2. APIs & Services → Library → search **Gmail API** → Enable.
-3. Google Auth Platform (OAuth consent screen) → External → fill in the app
-   name + your email → add yourself as a **test user**.
-4. Credentials → Create credentials → **OAuth client ID** → application type
-   **Desktop app** → Download JSON.
-5. `mkdir -p ~/.gmail-mcp && mv ~/Downloads/client_secret*.json ~/.gmail-mcp/gcp-oauth.keys.json`
-6. `npx @gongrzhe/server-gmail-autoauth-mcp auth` — a browser opens; pick your
-   account and allow. The token lands in `~/.gmail-mcp/credentials.json`.
-7. Uncomment the `[mcp_servers.gmail]` block in `config.toml`. Done —
-   `jarvis` now mounts ~15 Gmail tools (search, read, draft, send, labels).
+1. Google Cloud Console → the project's **Audience** page → either add your
+   Gmail as a test user, or click **Publish app** (simpler, and stops Google
+   expiring the token every 7 days).
+2. `npx @gongrzhe/server-gmail-autoauth-mcp auth` → sign in → Advanced →
+   continue past the unverified-app warning → Allow.
+3. Uncomment the `[mcp_servers.gmail]` block in config.toml. Sends and
+   deletes are pre-gated behind confirmation.
 
-Gotcha: while the OAuth app is in "Testing" status, Google expires refresh
-tokens after 7 days. Once everything works, set the app's publishing status
-to **In production** (no verification needed for personal use; you'll see a
-warning screen once during re-auth) and the token becomes long-lived.
+## Lessons: the failure-mode catalog
 
-Calendar needs none of this: the EventKit tools read whatever the macOS
-Calendar app shows, so adding your Google account under System Settings →
-Internet Accounts (Calendars on) puts Google Calendar in Jarvis's view.
-
-## Architecture
-
-```
-CLI (cli.py)  →  Agent loop (agent.py)  →  LLM wrapper (llm.py)  →  Ollama
-                      ↓                ↘
-                Tool registry (tools/)   Memory (memory.py, SQLite + vectors)
-```
-
-Memory: every turn is logged; relevant facts are recalled by embedding
-similarity and injected into context; at session end the model distills the
-user's own messages (never its own replies — fabrication laundering is real)
-into durable facts, deduplicated by cosine similarity. `~/.jarvis/memory.db`.
-
-- `llm.py` is the only file that knows about Ollama. Swapping backends
-  (MLX, llama.cpp, a cloud router) touches nothing else.
-- Tools are plain functions with an `@tool` decorator — type hints become the
-  JSON schema, the docstring is what the model reads. Anything that acts on
-  the outside world (send, delete, post) registers with
-  `requires_confirmation=True` and the CLI asks first.
-- The agent loop is deliberately homegrown (~100 lines): model streams a
-  response, tool calls execute, results feed back, repeat until it answers
-  in plain text or hits `max_steps`.
-- External MCP servers declared under `[mcp_servers.<name>]` in config.toml
-  are mounted at startup (`mcp_client.py`): their tools join the same
-  registry, prefixed with the server name. Server stderr goes to
-  `~/.jarvis/mcp/<name>.log`.
+Sixteen distinct local-model failure modes were found by *using* the
+assistant and fixed the same day — phantom actions, fabrication on tool
+failure, memory poisoning, persona overreach, phantom verification,
+sycophantic capitulation, Whisper music hallucinations, and more. The full
+numbered table with fixes is in
+[docs/architecture.html](docs/architecture.html). They double as the seed
+test suite for TraceForge regression testing (planned).
 
 ## Roadmap
 
-- [x] Phase 0 — agent loop, tool registry, CLI chat, starter tools (time, Apple Music)
-- [x] Phase 1 — real tools: Calendar (EventKit), notes (markdown folder), web search (DuckDuckGo)
-- [x] Phase 2 — memory: episodic log + fact extraction into SQLite, vector recall (`nomic-embed-text`) injected each turn, remember/recall/forget tools
-- [x] Phase 2.5 — MCP client: mount external MCP servers as native tools (`[mcp_servers.*]` in config; fetch mounted by default)
-- [x] Phase 3 — proactive: `jarvis digest` (arXiv + RSS scored against interests + memory facts, composed into a dated note) and `jarvis schedule` (launchd job, daily at `digest_hour`; requires Ollama running at login)
-- [x] Phase 5 (core, pulled forward) — self-evolution: nightly `jarvis reflect` consolidates facts (archive-first, size-change guard) and distills a persona briefing injected into every session's system prompt
-- [ ] Phase 3.5 — email drafting (Gmail via MCP), digest feedback loop (thumbs up/down adjusts interests)
-- [x] Phase 4 (v1) — `jarvis voice`: push-to-talk mic → Whisper (mlx-whisper) → agent → Kokoro TTS; plus `send_imessage` tool (confirmation-gated)
-- [x] Phase 4b — `jarvis voice --wake`: hands-free "hey jarvis" activation (openWakeWord) with silence-based end-of-speech, sentence-streamed TTS, live partial transcription, and follow-up windows (no wake word needed mid-conversation)
-- [x] Phase 4c — voice system control: volume, mute, brightness, dark mode, screenshots, Wi-Fi, lock/sleep (sleep gated), system status, open/quit apps, and running the user's macOS Shortcuts
-- [x] Phase 6 — custom agent framework: `[agents.<name>]` in config defines a specialist (own prompt + tool whitelist) on the shared runtime; `jarvis agent <name>` talks to it directly, and the main assistant delegates via auto-registered `consult_<name>` tools. Ships with `diet` (food photo analysis via the local vision model, meal/macro logging) and `trainer` (check-ins, adaptive plans, training log)
-- [ ] Phase 5b — digest feedback loop, LoRA fine-tuning on accumulated preferences (MLX)
+- [x] Phases 0–6: agent loop · tools · memory · MCP · proactive jobs ·
+      reflection/persona · voice (wake word, streaming TTS, dictation) ·
+      system control · vision (photos + camera) · specialist agents
+- [ ] Async voice loop — keep listening while long tasks run in the
+      background; results queue and speak when ready
+- [ ] Camera watch mode — continuous frames for live back-and-forth
+- [ ] Barge-in (interrupt Jarvis mid-sentence)
+- [ ] Trust layer — verify claims against the tool trace before speaking
+- [ ] TraceForge regression suite over the failure-mode catalog
+- [ ] Gmail (finish OAuth), digest feedback loop, LoRA fine-tuning (MLX)
+
+## Project layout
+
+```
+config.toml              everything configurable, incl. specialist agents
+docs/architecture.html   interactive architecture map (open in a browser)
+src/jarvis/
+  cli.py                 entry point: chat, voice loop, dictation, actions
+  agent.py               the loop: stream → tools → repeat
+  llm.py                 Ollama wrapper (only file that knows the backend)
+  memory.py              episodic log, facts, persona, embeddings
+  reflect.py             nightly consolidation + persona
+  digest.py / suggest.py morning digest / weekend radar
+  scheduler.py           launchd job installer
+  voice.py               wake word, STT, TTS, speech streaming
+  custom.py              specialist-agent framework + delegation
+  mcp_client.py          MCP server mounting
+  tools/                 the registry and every capability
+```

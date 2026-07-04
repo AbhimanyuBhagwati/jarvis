@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Jarvis — Architecture Map</title>
+<script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+<style>
+  :root { --bg:#0f1115; --card:#181b22; --line:#2a2f3a; --text:#e6e6e6; --dim:#9aa3b2;
+          --blue:#5aa9ff; --green:#5ad48a; --amber:#ffc94d; --pink:#ff7ab8; --purple:#b48aff; --red:#ff6b6b; --teal:#4dd6c9; }
+  body { background:var(--bg); color:var(--text); font-family:-apple-system,Segoe UI,sans-serif; margin:0; padding:24px 5vw; line-height:1.6; }
+  h1 { font-size:28px; margin-bottom:4px; } h2 { margin-top:44px; border-bottom:1px solid var(--line); padding-bottom:6px; }
+  .sub { color:var(--dim); margin-top:0; }
+  .stats { display:flex; flex-wrap:wrap; gap:12px; margin:18px 0; }
+  .stat { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 16px; }
+  .stat b { font-size:20px; display:block; }
+  #graph { height:640px; background:var(--card); border:1px solid var(--line); border-radius:12px; }
+  #info { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 18px; margin-top:10px; min-height:60px; color:var(--dim); }
+  #info h3 { margin:0 0 6px; color:var(--text); }
+  .legend { display:flex; flex-wrap:wrap; gap:14px; margin:10px 0; color:var(--dim); font-size:13px; }
+  .dot { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:5px; }
+  table { border-collapse:collapse; width:100%; font-size:14px; }
+  th, td { border:1px solid var(--line); padding:7px 10px; text-align:left; vertical-align:top; }
+  th { background:var(--card); }
+  code { background:#20242e; padding:1px 6px; border-radius:5px; font-size:13px; }
+  .flow { display:flex; flex-wrap:wrap; align-items:center; gap:8px; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; margin:12px 0; }
+  .step { background:#20242e; border:1px solid var(--line); border-radius:8px; padding:8px 12px; }
+  .step small { display:block; color:var(--dim); }
+  .arr { color:var(--dim); font-size:18px; }
+  .gate { color:var(--amber); } .note { color:var(--dim); font-size:13px; }
+  .fm td:first-child { color:var(--red); white-space:nowrap; }
+</style>
+</head>
+<body>
+
+<h1>Jarvis — architecture map</h1>
+<p class="sub">Local-first personal AI assistant · built July 3–4, 2026 · everything runs on the M3 Max, nothing leaves the machine</p>
+
+<div class="stats">
+  <div class="stat"><b>31+</b>native tools</div>
+  <div class="stat"><b>4</b>agents (main + diet, trainer, coach)</div>
+  <div class="stat"><b>3</b>scheduled jobs</div>
+  <div class="stat"><b>8</b>SQLite tables</div>
+  <div class="stat"><b>4</b>local models</div>
+  <div class="stat"><b>16</b>failure modes found &amp; fixed</div>
+</div>
+
+<h2>Module &amp; dependency graph</h2>
+<p class="note">Drag nodes around · scroll to zoom · <b>click any node</b> for its methods and role. Colors group the subsystems.</p>
+<div class="legend">
+  <span><i class="dot" style="background:var(--blue)"></i>entry / core loop</span>
+  <span><i class="dot" style="background:var(--purple)"></i>memory &amp; learning</span>
+  <span><i class="dot" style="background:var(--pink)"></i>voice</span>
+  <span><i class="dot" style="background:var(--green)"></i>tools</span>
+  <span><i class="dot" style="background:var(--amber)"></i>proactive jobs</span>
+  <span><i class="dot" style="background:var(--teal)"></i>specialist agents</span>
+  <span><i class="dot" style="background:#8a93a5"></i>external / models / storage</span>
+</div>
+<div id="graph"></div>
+<div id="info"><h3>Click a node</h3>Its methods, role, and connections appear here.</div>
+
+<script>
+const C = { blue:"#5aa9ff", purple:"#b48aff", pink:"#ff7ab8", green:"#5ad48a", amber:"#ffc94d", teal:"#4dd6c9", gray:"#8a93a5" };
+const N = (id,label,group,size=18)=>({id,label,group,size});
+const nodes = new vis.DataSet([
+  N("cli","cli.py","core",26), N("agent","agent.py\nAgent loop","core",26), N("llm","llm.py\nLLM wrapper","core",22),
+  N("config","config.py","core",16), N("custom","custom.py\nagent framework","core",20),
+  N("memory","memory.py\nMemory","mem",24), N("reflect","reflect.py\nnightly reflection","mem",18),
+  N("db","~/.jarvis/memory.db\n8 tables","ext",18),
+  N("voice","voice.py\nVoiceIO","voice",24), N("streamer","SpeechStreamer\nsentence TTS","voice",16),
+  N("whisper","mlx-whisper\nSTT (GPU)","ext",16), N("kokoro","Kokoro ONNX\nTTS","ext",16), N("wake","openWakeWord\n'hey jarvis'","ext",16),
+  N("registry","tools/__init__.py\nregistry + @tool","tools",24), N("mcp","mcp_client.py","tools",18),
+  N("t_system","system.py\ntime, apps","tools",14), N("t_mac","mac.py\nsystem control","tools",14),
+  N("t_music","music_yt.py\nYouTube Music","tools",14), N("t_notes","notes.py\nmarkdown notes","tools",14),
+  N("t_cal","calendar.py\nEventKit","tools",14), N("t_web","web.py\nsearch","tools",14),
+  N("t_mem","remember.py\nremember/recall/forget","tools",14), N("t_msg","messages.py\niMessage","tools",14),
+  N("t_health","health.py\ndiet + training","tools",14), N("t_cam","camera.py\nvision","tools",14),
+  N("t_dict","dictate.py\ndictation mode","tools",14),
+  N("digest","digest.py\nmorning digest","jobs",18), N("suggest","suggest.py\nweekend radar","jobs",18),
+  N("scheduler","scheduler.py\nlaunchd install","jobs",16), N("launchd","launchd\n3 jobs","ext",16),
+  N("a_diet","diet agent","agents",18), N("a_trainer","trainer agent","agents",18), N("a_coach","coach agent","agents",18),
+  N("ollama","Ollama server","ext",22), N("qwen","qwen3:30b-instruct\nchat brain","ext",18),
+  N("gemma","gemma4 8B\nvision","ext",16), N("embed","nomic-embed-text\nembeddings","ext",14),
+  N("macos","macOS\nAppleScript · EventKit · CLIs","ext",18), N("web_ext","DuckDuckGo · arXiv · RSS · YT Music","ext",16),
+  N("notesdir","~/Documents/JarvisNotes","ext",14), N("fetch","mcp-server-fetch","ext",14),
+]);
+const E=(f,t,d)=>({from:f,to:t,dashes:d||false});
+const edges = new vis.DataSet([
+  E("cli","agent"),E("cli","voice"),E("cli","llm"),E("cli","config"),E("cli","custom"),E("cli","scheduler"),
+  E("cli","digest"),E("cli","suggest"),E("cli","reflect"),E("cli","t_dict",true),
+  E("agent","llm"),E("agent","registry"),E("agent","memory"),
+  E("llm","ollama"),E("ollama","qwen"),E("ollama","gemma"),E("ollama","embed"),
+  E("memory","db"),E("memory","ollama"),E("reflect","memory"),E("reflect","llm"),
+  E("voice","whisper"),E("voice","kokoro"),E("voice","wake"),E("streamer","voice"),E("cli","streamer"),
+  E("registry","t_system"),E("registry","t_mac"),E("registry","t_music"),E("registry","t_notes"),
+  E("registry","t_cal"),E("registry","t_web"),E("registry","t_mem"),E("registry","t_msg"),
+  E("registry","t_health"),E("registry","t_cam"),E("registry","t_dict"),E("registry","mcp"),
+  E("mcp","fetch"),E("t_web","web_ext"),E("t_music","web_ext"),E("t_music","macos"),
+  E("t_cal","macos"),E("t_mac","macos"),E("t_msg","macos"),E("t_system","macos"),
+  E("t_notes","notesdir"),E("t_health","gemma"),E("t_health","db"),E("t_health","macos"),
+  E("t_cam","gemma"),E("t_cam","macos"),E("t_mem","memory"),
+  E("digest","web_ext"),E("digest","memory"),E("digest","llm"),E("digest","t_notes"),
+  E("suggest","t_web"),E("suggest","memory"),E("suggest","llm"),E("suggest","t_notes"),
+  E("scheduler","launchd"),E("launchd","digest",true),E("launchd","suggest",true),E("launchd","reflect",true),
+  E("custom","agent"),E("custom","registry"),E("a_diet","custom"),E("a_trainer","custom"),E("a_coach","custom"),
+]);
+const groups = {
+  core:{color:{background:C.blue,border:C.blue}}, mem:{color:{background:C.purple,border:C.purple}},
+  voice:{color:{background:C.pink,border:C.pink}}, tools:{color:{background:C.green,border:C.green}},
+  jobs:{color:{background:C.amber,border:C.amber}}, agents:{color:{background:C.teal,border:C.teal}},
+  ext:{color:{background:C.gray,border:C.gray}},
+};
+const net = new vis.Network(document.getElementById("graph"), {nodes,edges}, {
+  nodes:{shape:"dot",font:{color:"#e6e6e6",size:13,multi:false}},
+  edges:{color:{color:"#3a4150",highlight:"#5aa9ff"},width:1.3,smooth:{type:"continuous"}},
+  physics:{barnesHut:{gravitationalConstant:-2600,springLength:130},stabilization:{iterations:250}},
+  groups, interaction:{hover:true},
+});
+const INFO = {
+ cli:["cli.py — entry point","<b>main()</b> parses actions (chat, -c one-shot, voice, agent &lt;name&gt;, digest, suggest, reflect, schedule) · <b>_voice_loop()</b> wake word / push-to-talk / follow-up windows · <b>_dictation_loop()</b> hands-free notes · <b>_update_memory()</b> session-end fact extraction."],
+ agent:["agent.py — the loop","<b>run_turn()</b>: inject time + recalled memories → stream model → execute tool calls (parallel when safe, <b>_run_tools()</b>) → feed results back, up to max_steps. <b>_execute()</b> enforces tool whitelists + confirmation gates. SYSTEM_PROMPT carries the honesty rules learned from 16 failure modes."],
+ llm:["llm.py — the only file that knows about Ollama","<b>stream_turn()</b> streams content + tool calls · <b>ThinkFilter</b>/<b>clean_content()</b> strip leaked reasoning · <b>sync_capabilities()</b> drops think param for non-thinking models · pins num_ctx=32K (the 128K default OOMs the GPU) + temperature 0.3. Swap backend = touch this file only."],
+ config:["config.py","Dataclass defaults + config.toml overrides: model, voice, num_ctx, temperature, agents, mcp_servers, interests, schedules, music backend, tts settings."],
+ custom:["custom.py — specialist agent framework","<b>build_agent()</b> from [agents.X] config (own prompt + tool whitelist) · <b>register_consult_tools()</b> exposes each as consult_X for delegation · <b>generalist_tool_names()</b> hides specialist tools from the main agent so routing actually happens."],
+ memory:["memory.py — long-term memory","<b>log()</b> every message · <b>extract_and_store()</b> distills durable facts from the user's own words at session end (never assistant text — fabrication laundering) · <b>search()</b> cosine recall injected every turn · <b>add_fact()</b> dedup at 0.85 · <b>forget()</b> · <b>replace_facts()</b> archive-first consolidation · kv store holds the persona."],
+ reflect:["reflect.py — self-evolution","Nightly (3am): merges duplicate/contradictory facts (size-change guard, archive first) and rewrites the persona briefing — descriptive facts only, injected into every future system prompt."],
+ voice:["voice.py — VoiceIO","<b>warmup()</b> loads Whisper+Kokoro at startup (was a 17s first-turn stall) · <b>listen()</b> records w/ live partial transcription, Enter or silence stop, follow-up timeout, hallucination filter (music → 'G G G G') · <b>wait_for_wake()</b> hey-jarvis · <b>speak()/synthesize()</b> Kokoro."],
+ streamer:["SpeechStreamer","Speaks each sentence as the model streams it (markdown stripped) so replies start in ~1s; cancel() on Ctrl-C."],
+ registry:["tools/__init__.py — registry","<b>@tool</b> decorator: type hints → JSON schema (via get_type_hints — future-annotations bug!), docstring → model-facing description · <b>coerce_args()</b> fixes string-typed numbers · requires_confirmation gates side-effect tools · <b>tool_specs(names)</b> for whitelists."],
+ mcp:["mcp_client.py","Mounts [mcp_servers.*] stdio servers on a background asyncio thread; their tools join the registry (server-prefixed, per-tool confirm gates). stderr → ~/.jarvis/mcp/*.log."],
+ t_health:["health.py — diet + training","analyze_food_photo (gemma4 vision, HEIC→jpg) · recent_photo_messages (Messages attachments, needs Full Disk Access) · log_meal/get_diet_log · log_checkin/log_workout/get_training_log → meals/checkins/workouts tables."],
+ t_cam:["camera.py","look_through_camera: one imagesnap frame → gemma4 answers a question about it. Logs every stage to ~/.jarvis/camera.log; keeps last frame at ~/.jarvis/last-camera.jpg. Live watch-mode is the planned upgrade."],
+ t_dict:["dictate.py","start_dictation arms the voice loop's dictation state: speech becomes note content verbatim; pause → keep/save/else; silence → auto-save."],
+ t_mac:["mac.py — system control","volume, mute, brightness, dark mode, screenshots, Wi-Fi power, system status, lock screen, sleep (gated), list/run macOS Shortcuts."],
+ digest:["digest.py — 8:00 daily","arXiv + RSS → embed → rank against interests + memory facts → dedupe (digest_seen) → model composes a dated note. Personalization deepens as memory grows."],
+ suggest:["suggest.py — Fri 17:00","Persona-grounded weekend radar: movies, shows, releases, events via live web search; strict no-invention rules; saved as a note."],
+ a_diet:["diet agent","Nutritionist: photo analysis, honest-range estimates, one clarifying question max, goal asked once and remembered."],
+ a_trainer:["trainer agent","Coach: logs check-ins (energy/sleep/soreness), adapts daily plans to state + history + goal."],
+ a_coach:["coach agent","Motivational companion — listens first, one small next step, celebrates real wins from logs. Explicitly NOT a therapist; warm 988 redirect on serious distress."],
+ ollama:["Ollama","Serves all four local models over localhost:11434. Context pinned per-request; models load/unload on demand within the 28GB Metal budget."],
+ qwen:["qwen3:30b-instruct","30B MoE (~3B active) — the chat brain. Fast enough for voice (~50-70 tok/s), strong tool calling. ~21GB loaded at 32K ctx."],
+ gemma:["gemma4 8B","Vision (and audio) capable — reads food photos and camera frames. Was already installed; zero download."],
+ db:["~/.jarvis/memory.db","messages · facts · facts_archive · kv (persona) · digest_seen · meals · checkins · workouts"],
+};
+net.on("click", p => {
+  const el = document.getElementById("info");
+  if (p.nodes.length && INFO[p.nodes[0]]) {
+    const [t, b] = INFO[p.nodes[0]];
+    el.innerHTML = `<h3>${t}</h3>${b}`;
+  } else if (p.nodes.length) {
+    el.innerHTML = `<h3>${nodes.get(p.nodes[0]).label.replace(/\n/g," — ")}</h3>See the tool catalog below.`;
+  }
+});
+</script>
+
+<h2>Voice pipeline</h2>
+<div class="flow">
+  <span class="step">"hey jarvis"<small>openWakeWord, bundled onnx</small></span><span class="arr">→</span>
+  <span class="step">record<small>energy VAD · live partials every 1.5s · hallucination filter</small></span><span class="arr">→</span>
+  <span class="step">Whisper large-v3-turbo<small>MLX/GPU · ~0.35s warm</small></span><span class="arr">→</span>
+  <span class="step">Agent loop<small>memories + time injected · tools execute</small></span><span class="arr">→</span>
+  <span class="step">SpeechStreamer<small>speaks sentence-by-sentence mid-generation</small></span><span class="arr">→</span>
+  <span class="step">Kokoro TTS<small>bm_george · speed 1.0</small></span><span class="arr">→</span>
+  <span class="step">follow-up window<small>8s, no wake word needed; silence → standby</small></span>
+</div>
+<p class="note">Dictation mode branches after the agent turn: speech becomes note content verbatim until a pause → "keep writing, save, or something else?" → silence auto-saves.</p>
+
+<h2>Memory &amp; self-evolution loop</h2>
+<div class="flow">
+  <span class="step">every message<small>logged to SQLite</small></span><span class="arr">→</span>
+  <span class="step">session end<small>facts extracted from user's words only</small></span><span class="arr">→</span>
+  <span class="step">3:00 reflect<small>merge dupes · archive-first · size guard</small></span><span class="arr">→</span>
+  <span class="step">persona briefing<small>descriptive, not prescriptive</small></span><span class="arr">→</span>
+  <span class="step">every future turn<small>persona in prompt + top-3 recalled facts</small></span><span class="arr">→</span>
+  <span class="step">8:00 digest<small>interests = config + memory facts</small></span>
+</div>
+
+<h2>Agent delegation</h2>
+<div class="flow">
+  <span class="step">you (voice/text)</span><span class="arr">→</span>
+  <span class="step">main Jarvis<small>generalist tools only — specialist tools hidden</small></span><span class="arr">→</span>
+  <span class="step">consult_diet / consult_trainer / consult_coach<small>routing = LLM reading tool descriptions</small></span><span class="arr">→</span>
+  <span class="step">specialist<small>own prompt + whitelist, shared memory &amp; persona</small></span><span class="arr">→</span>
+  <span class="step">reply relayed back</span>
+</div>
+<p class="note">Direct line: <code>jarvis agent diet</code> · new specialist = one <code>[agents.name]</code> block in config.toml, zero code.</p>
+
+<h2>Tool catalog</h2>
+<table>
+<tr><th>Module</th><th>Tools</th><th>Backend</th></tr>
+<tr><td>system.py</td><td>current_datetime · open_app · <span class="gate">quit_app 🔒</span></td><td>AppleScript</td></tr>
+<tr><td>mac.py</td><td>set_volume · mute · set_brightness · toggle_dark_mode · take_screenshot · get_system_status · wifi_power · lock_screen · <span class="gate">sleep_mac 🔒</span> · list_shortcuts · run_shortcut</td><td>AppleScript, pmset, networksetup, screencapture, shortcuts CLI, brightness</td></tr>
+<tr><td>music_yt.py</td><td>play_music · pause_music · now_playing</td><td>ytmusicapi + browser + nowplaying-cli (config <code>music="apple"</code> swaps backend)</td></tr>
+<tr><td>notes.py</td><td>write_note · read_note · open_note · list_notes · search_notes</td><td>markdown files, Obsidian-compatible</td></tr>
+<tr><td>calendar.py</td><td>list_calendar_events · <span class="gate">create_calendar_event 🔒</span></td><td>EventKit (sees Google Calendar via Internet Accounts)</td></tr>
+<tr><td>web.py</td><td>web_search</td><td>DuckDuckGo, no key</td></tr>
+<tr><td>remember.py</td><td>remember · recall · <span class="gate">forget 🔒</span></td><td>memory.db facts</td></tr>
+<tr><td>messages.py</td><td><span class="gate">send_imessage 🔒</span></td><td>Messages AppleScript</td></tr>
+<tr><td>health.py</td><td>analyze_food_photo · recent_photo_messages · log_meal · get_diet_log · log_checkin · log_workout · get_training_log</td><td>gemma4 vision, Messages attachments, memory.db</td></tr>
+<tr><td>camera.py</td><td>look_through_camera</td><td>imagesnap + gemma4 · logs to camera.log</td></tr>
+<tr><td>dictate.py</td><td>start_dictation</td><td>voice-loop state</td></tr>
+<tr><td>MCP: fetch</td><td>fetch (full-page reading)</td><td>mcp-server-fetch via uvx · Gmail block ready in config (~15 tools once OAuth finishes)</td></tr>
+</table>
+<p class="note">🔒 = confirmation gate: the CLI asks y/n before executing. Gated tools refuse to run in headless scheduled jobs.</p>
+
+<h2>Scheduled jobs (launchd — run on wake if the Mac was asleep)</h2>
+<table>
+<tr><th>Job</th><th>When</th><th>What</th><th>Log</th></tr>
+<tr><td>com.jarvis.reflect</td><td>daily 03:00</td><td>consolidate memory, refresh persona</td><td>~/.jarvis/reflect.log</td></tr>
+<tr><td>com.jarvis.digest</td><td>daily 08:00</td><td>arXiv + news ranked by interests+memory → note</td><td>~/.jarvis/digest.log</td></tr>
+<tr><td>com.jarvis.suggest</td><td>Fri 17:00</td><td>movies/shows/events weekend radar → note</td><td>~/.jarvis/suggest.log</td></tr>
+</table>
+<p class="note">Requires Ollama running at those times — set the Ollama app to open at login.</p>
+
+<h2>The failure-mode catalog — 16 real bugs found by using it</h2>
+<table class="fm">
+<tr><th>#</th><th>Failure</th><th>Fix</th></tr>
+<tr><td>1</td><td>Reasoning (&lt;think&gt;) leaked into replies</td><td>non-thinking model variant + ThinkFilter + history cleaning</td></tr>
+<tr><td>2</td><td>128K default context OOM'd the GPU (compute crash)</td><td>num_ctx pinned to 32K per request</td></tr>
+<tr><td>3</td><td>Schemas advertised every param as string (<code>from __future__ import annotations</code> stringifies hints)</td><td>get_type_hints + arg coercion</td></tr>
+<tr><td>4</td><td>Fabricated content when a tool failed (invented news, saved it to a note)</td><td>hard no-invention prompt rules</td></tr>
+<tr><td>5</td><td>Phantom actions ("created your calendar event" — no tool call)</td><td>"actions happen ONLY through tool calls" + temp 0.3</td></tr>
+<tr><td>6</td><td>Memory poisoning — its own fabrications extracted as facts</td><td>extract from user messages only</td></tr>
+<tr><td>7</td><td>Over-extraction — one-off requests became permanent "traits"</td><td>"most sessions contain zero facts" prompt</td></tr>
+<tr><td>8</td><td>Unchecked-state claims ("no events scheduled" — never looked)</td><td>never describe state you didn't check this conversation</td></tr>
+<tr><td>9</td><td>Fabricated specifics (airline-by-airline "prices" from thin snippets)</td><td>only quote figures literally present in results, name the source</td></tr>
+<tr><td>10</td><td>Tool syntax leaked at the user ("use read_note(...)")</td><td>speak-plainly rule</td></tr>
+<tr><td>11</td><td>Announce-then-stop ("estimating…" then no tool call, turn over)</td><td>announcement must accompany the tool call in the same response</td></tr>
+<tr><td>12</td><td>Hallucinated file path for text-described food</td><td>never invent paths; words → estimate directly</td></tr>
+<tr><td>13</td><td>Transient state ("slept 7.5h") stored as permanent memory</td><td>excluded from extraction; belongs in the check-in log</td></tr>
+<tr><td>14</td><td>Persona-as-instructions → chronic assumptions ("you're coding, want lo-fi?" at 2:44pm)</td><td>background-not-instructions framing, descriptive persona, per-turn clock</td></tr>
+<tr><td>15</td><td>Whisper hallucinated on music ("G G G G…" as user speech)</td><td>repetition/variety filter on transcriptions</td></tr>
+<tr><td>16</td><td>Ability denial + phantom verification + capitulation ("I'm text-based" / "I checked again" with no call / folding under dispute)</td><td>embodiment section: senses enumerated, disputes trigger a real re-search</td></tr>
+</table>
+
+<h2>Where everything lives</h2>
+<table>
+<tr><th>Path</th><th>Contents</th></tr>
+<tr><td>~/jarvis</td><td>the repo — src/jarvis/, config.toml, this file</td></tr>
+<tr><td>~/.jarvis/</td><td>memory.db · models/ (Kokoro) · camera.log + last-camera.jpg · job logs · mcp logs</td></tr>
+<tr><td>~/Documents/JarvisNotes/</td><td>all notes: dictation, digests, suggestions, itineraries</td></tr>
+<tr><td>~/Library/LaunchAgents/com.jarvis.*</td><td>the three scheduled jobs</td></tr>
+<tr><td>~/.gmail-mcp/</td><td>Gmail OAuth keys (setup paused mid-flow)</td></tr>
+</table>
+
+<h2>macOS permission checklist</h2>
+<table>
+<tr><th>Permission</th><th>Enables</th><th>Status</th></tr>
+<tr><td>Microphone</td><td>voice mode</td><td>granted</td></tr>
+<tr><td>Camera (terminal)</td><td>look_through_camera</td><td>granted</td></tr>
+<tr><td>Full Disk Access (terminal)</td><td>food photos from Messages</td><td>granted</td></tr>
+<tr><td>Automation → Music/System Events/Messages</td><td>music, dark mode, iMessage</td><td>prompts on first use</td></tr>
+<tr><td>Screen Recording (terminal)</td><td>screenshots</td><td>granted</td></tr>
+<tr><td>Calendar</td><td>calendar tools</td><td>pending — run a calendar query from your terminal once</td></tr>
+<tr><td>Ollama at login</td><td>scheduled jobs survive reboots</td><td>pending — enable in Ollama app</td></tr>
+</table>
+
+<p class="note" style="margin-top:30px">Generated July 4, 2026 · 25+ commits in ~15 hours · next up: async voice loop, camera watch mode, barge-in, trust layer, TraceForge regression suite.</p>
+</body>
+</html>
