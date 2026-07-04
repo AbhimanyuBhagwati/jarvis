@@ -119,6 +119,9 @@ class VoiceIO:
             return self.transcribe(np.concatenate(frames)[:, 0])
 
     def transcribe(self, audio) -> str:
+        import os
+
+        os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
         import mlx_whisper
 
         result = mlx_whisper.transcribe(
