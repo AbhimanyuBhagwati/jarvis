@@ -53,7 +53,15 @@ class MCPManager:
                 ready.set()
                 await asyncio.Event().wait()  # hold open until process exit
 
-    def mount(self, name: str, command: str, args: list[str], env: dict | None, confirm: bool) -> int:
+    def mount(
+        self,
+        name: str,
+        command: str,
+        args: list[str],
+        env: dict | None,
+        confirm: bool,
+        confirm_tools: list[str] = (),
+    ) -> int:
         params = StdioServerParameters(command=command, args=args, env=env)
         ready = threading.Event()
         tools_out: list[Any] = []
@@ -66,7 +74,7 @@ class MCPManager:
         if errors:
             raise RuntimeError(f"'{name}' failed to start: {errors[0]}")
         for t in tools_out:
-            self._register(name, t, confirm)
+            self._register(name, t, confirm or t.name in confirm_tools)
         return len(tools_out)
 
     def _register(self, server: str, t: Any, confirm: bool) -> None:
@@ -113,6 +121,7 @@ def mount_configured_servers(config: Config) -> list[str]:
                 list(spec.get("args", [])),
                 spec.get("env"),
                 bool(spec.get("confirm", False)),
+                list(spec.get("confirm_tools", [])),
             )
             lines.append(f"mcp: {name} mounted ({count} tools)")
         except Exception as e:

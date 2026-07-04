@@ -32,6 +32,33 @@ tools land, run the server with a bigger one:
 OLLAMA_CONTEXT_LENGTH=16384 ollama serve
 ```
 
+## Gmail setup (one-time)
+
+Jarvis talks to Gmail through the [Gmail AutoAuth MCP server](https://github.com/GongRzhe/Gmail-MCP-Server).
+Google requires a personal OAuth app — five minutes of console clicking:
+
+1. [console.cloud.google.com](https://console.cloud.google.com) → create a
+   project (name it anything, e.g. `jarvis`).
+2. APIs & Services → Library → search **Gmail API** → Enable.
+3. Google Auth Platform (OAuth consent screen) → External → fill in the app
+   name + your email → add yourself as a **test user**.
+4. Credentials → Create credentials → **OAuth client ID** → application type
+   **Desktop app** → Download JSON.
+5. `mkdir -p ~/.gmail-mcp && mv ~/Downloads/client_secret*.json ~/.gmail-mcp/gcp-oauth.keys.json`
+6. `npx @gongrzhe/server-gmail-autoauth-mcp auth` — a browser opens; pick your
+   account and allow. The token lands in `~/.gmail-mcp/credentials.json`.
+7. Uncomment the `[mcp_servers.gmail]` block in `config.toml`. Done —
+   `jarvis` now mounts ~15 Gmail tools (search, read, draft, send, labels).
+
+Gotcha: while the OAuth app is in "Testing" status, Google expires refresh
+tokens after 7 days. Once everything works, set the app's publishing status
+to **In production** (no verification needed for personal use; you'll see a
+warning screen once during re-auth) and the token becomes long-lived.
+
+Calendar needs none of this: the EventKit tools read whatever the macOS
+Calendar app shows, so adding your Google account under System Settings →
+Internet Accounts (Calendars on) puts Google Calendar in Jarvis's view.
+
 ## Architecture
 
 ```
