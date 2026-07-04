@@ -14,9 +14,12 @@ from ..config import Config
 
 @tool
 def look_through_camera(question: str = "Describe what you see.") -> str:
-    """Take one snapshot with the Mac's camera and answer a question about
-    it — use when the user asks you to look at them or at something they
-    are holding up."""
+    """Take ONE snapshot with the Mac's camera and answer a question about
+    that single frame. There is no ongoing camera feed: every new question
+    about the scene requires calling this again. `question` must be about
+    the scene itself ("Is there a person?", "What am I holding?") — never a
+    question aimed at the user. If the user just says "open the camera",
+    use the default question."""
     import ollama
 
     snap = shutil.which("imagesnap") or "/opt/homebrew/bin/imagesnap"
