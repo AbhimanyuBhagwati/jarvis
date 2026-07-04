@@ -35,7 +35,12 @@ def play_music(query: str = "") -> str:
             return name of item 1 of hits & " — " & artist of item 1 of hits
         end tell'''
     )
-    return f"Playing {found}" if found else f"No library match for '{query}'."
+    if found:
+        return f"Playing {found}"
+    return (
+        f"No match for '{query}' in the user's Apple Music library. "
+        "Nothing was played — tell the user and ask what they'd like instead."
+    )
 
 
 @tool

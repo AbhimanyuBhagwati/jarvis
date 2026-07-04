@@ -13,6 +13,9 @@ host = "http://localhost:11434"
 # (~24 GB of the 28 GB budget); the model's own 128K default does not fit.
 num_ctx = 32768
 
+# Low temperature = fewer creative flourishes and phantom actions.
+temperature = 0.3
+
 # What the assistant calls itself, and what it calls you.
 name = "Jarvis"
 user = "Abhi"

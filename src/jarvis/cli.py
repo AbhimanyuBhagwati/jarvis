@@ -12,6 +12,7 @@ from rich.prompt import Confirm
 from .agent import Agent
 from .config import Config
 from .llm import LLM
+from .memory import get_memory
 from .tools import REGISTRY
 
 console = Console()
@@ -28,7 +29,11 @@ def main() -> None:
         config.model = args.model
 
     llm = LLM(
-        host=config.host, model=config.model, think=config.think, num_ctx=config.num_ctx
+        host=config.host,
+        model=config.model,
+        think=config.think,
+        num_ctx=config.num_ctx,
+        temperature=config.temperature,
     )
     try:
         models = llm.available_models()
@@ -62,11 +67,13 @@ def main() -> None:
     if args.command:
         agent.run_turn(args.command)
         print()
+        _update_memory(llm)
         return
 
     console.print(
         f"[bold]{config.name}[/bold] ready — model [cyan]{config.model}[/cyan], "
-        f"{len(REGISTRY)} tools. /tools to list them, /reset to clear, /quit to exit."
+        f"{len(REGISTRY)} tools, {get_memory().fact_count()} memories. "
+        f"/tools to list them, /reset to clear, /quit to exit."
     )
     while True:
         try:
@@ -92,6 +99,18 @@ def main() -> None:
         except KeyboardInterrupt:
             console.print("\n[dim]interrupted[/dim]")
         print()
+    _update_memory(llm)
+
+
+def _update_memory(llm: LLM) -> None:
+    """Distill the session into long-term memory before exiting."""
+    try:
+        learned = get_memory().extract_and_store(llm)
+    except Exception as e:
+        console.print(f"[dim]memory update failed: {e}[/dim]")
+        return
+    if learned:
+        console.print(f"[dim]🧠 remembered {learned} new thing{'s' if learned > 1 else ''}[/dim]")
 
 
 if __name__ == "__main__":

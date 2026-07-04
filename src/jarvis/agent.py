@@ -7,6 +7,7 @@ from typing import Any, Callable
 
 from .config import Config
 from .llm import LLM
+from .memory import get_memory
 from .tools import REGISTRY, tool_specs
 
 SYSTEM_PROMPT = """\
@@ -15,10 +16,15 @@ You are {name}, {user}'s personal assistant, running fully locally on their Mac.
 Today is {today}.
 
 Be concise and direct — answer like a sharp assistant, not an essayist.
-Use tools whenever they help, and never claim you did something a tool did not
-actually do. Never invent facts: if a tool fails or returns an error, report
-the failure plainly and stop — do not substitute guessed or made-up content,
-and never save fabricated information to notes or the calendar.
+
+Actions happen ONLY through tool calls. Saying you did something does not do
+it. Never state that you created, scheduled, played, saved, or sent anything
+unless a tool call in this conversation returned success for exactly that.
+If you did not call a tool, describe what you *could* do and ask.
+
+Never invent facts: if a tool fails or returns an error, report the failure
+plainly and stop — do not substitute guessed or made-up content. Only cite
+user preferences that appear in your memories or this conversation.
 """
 
 ConfirmFn = Callable[[str, dict[str, Any]], bool]
@@ -54,6 +60,17 @@ class Agent:
         ]
 
     def run_turn(self, user_input: str) -> None:
+        memory = get_memory()
+        memory.log("user", user_input)
+        recalled = memory.search(user_input, k=3)
+        if recalled:
+            self.messages.append(
+                {
+                    "role": "system",
+                    "content": "Relevant memories about the user:\n"
+                    + "\n".join(f"- {r}" for r in recalled),
+                }
+            )
         self.messages.append({"role": "user", "content": user_input})
         for _ in range(self.config.max_steps):
             result = self.llm.stream_turn(self.messages, tool_specs(), self.on_text)
@@ -62,6 +79,8 @@ class Agent:
                 assistant["tool_calls"] = result.tool_calls
             self.messages.append(assistant)
             if not result.tool_calls:
+                if result.content:
+                    memory.log("assistant", result.content)
                 return
             for call in result.tool_calls:
                 name = call["function"]["name"]

@@ -36,9 +36,14 @@ OLLAMA_CONTEXT_LENGTH=16384 ollama serve
 
 ```
 CLI (cli.py)  →  Agent loop (agent.py)  →  LLM wrapper (llm.py)  →  Ollama
-                      ↓
-                Tool registry (tools/)
+                      ↓                ↘
+                Tool registry (tools/)   Memory (memory.py, SQLite + vectors)
 ```
+
+Memory: every turn is logged; relevant facts are recalled by embedding
+similarity and injected into context; at session end the model distills the
+user's own messages (never its own replies — fabrication laundering is real)
+into durable facts, deduplicated by cosine similarity. `~/.jarvis/memory.db`.
 
 - `llm.py` is the only file that knows about Ollama. Swapping backends
   (MLX, llama.cpp, a cloud router) touches nothing else.
@@ -54,7 +59,8 @@ CLI (cli.py)  →  Agent loop (agent.py)  →  LLM wrapper (llm.py)  →  Ollama
 
 - [x] Phase 0 — agent loop, tool registry, CLI chat, starter tools (time, Apple Music)
 - [x] Phase 1 — real tools: Calendar (EventKit), notes (markdown folder), web search (DuckDuckGo)
-- [ ] Phase 2 — memory: SQLite + vector index (`nomic-embed-text`), fact extraction, retrieval into context; MCP client support
+- [x] Phase 2 — memory: episodic log + fact extraction into SQLite, vector recall (`nomic-embed-text`) injected each turn, remember/recall/forget tools
+- [ ] Phase 2.5 — MCP client support (mount external MCP servers as tools)
 - [ ] Phase 3 — proactive: scheduler, morning news + arXiv digest scored by interest profile, email drafting (Gmail API)
 - [ ] Phase 4 — voice: openWakeWord → whisper.cpp → agent → Kokoro TTS, streaming end to end
 - [ ] Phase 5 — self-evolution: nightly reflection job, digest feedback loop, trip-planner agent

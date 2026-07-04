@@ -17,8 +17,11 @@ class Config:
     user: str = "there"
     think: bool | None = None
     num_ctx: int = 32768
+    temperature: float = 0.3
     max_steps: int = 8
     notes_dir: str = "~/Documents/JarvisNotes"
+    data_dir: str = "~/.jarvis"
+    embed_model: str = "nomic-embed-text"
 
     @classmethod
     def load(cls) -> Config:

@@ -92,4 +92,4 @@ def tool_specs() -> list[dict[str, Any]]:
     ]
 
 
-from . import calendar, music, notes, system, web  # noqa: E402,F401  (import registers the tools)
+from . import calendar, music, notes, remember, system, web  # noqa: E402,F401  (import registers the tools)

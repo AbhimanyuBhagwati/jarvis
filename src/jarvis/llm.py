@@ -77,12 +77,18 @@ class TurnResult:
 
 class LLM:
     def __init__(
-        self, host: str, model: str, think: bool | None = None, num_ctx: int = 32768
+        self,
+        host: str,
+        model: str,
+        think: bool | None = None,
+        num_ctx: int = 32768,
+        temperature: float = 0.3,
     ):
         self.client = ollama.Client(host=host)
         self.model = model
         self.think = think
         self.num_ctx = num_ctx
+        self.temperature = temperature
 
     def available_models(self) -> list[str]:
         return [m.model for m in self.client.list().models if m.model]
@@ -123,7 +129,7 @@ class LLM:
             messages=messages,
             tools=tools or None,
             stream=True,
-            options={"num_ctx": self.num_ctx},
+            options={"num_ctx": self.num_ctx, "temperature": self.temperature},
             **kwargs,
         )
 
