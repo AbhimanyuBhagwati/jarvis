@@ -5,10 +5,15 @@ sees, remembers, learns, and acts — and nothing ever leaves the machine: the
 language models, the voice pipeline, the vision, your food photos, your
 memory database. All of it runs on the M3 Max.
 
-Built in one very long day (July 3–4, 2026). **Open
-[docs/architecture.html](docs/architecture.html) for the interactive map** —
-a draggable graph of every module, the pipelines, the full tool catalog, and
-the 16 local-model failure modes we found and fixed along the way.
+Built in one very long day (July 3–4, 2026). Two companion documents:
+
+- **[docs/architecture.html](docs/architecture.html)** — the interactive
+  map: a draggable graph of every module, the pipelines, the full tool
+  catalog, and the 16 local-model failure modes found and fixed.
+- **[docs/how-it-works.md](docs/how-it-works.md)** — the deep dive: how
+  every subsystem works and why it's built that way, from the agent loop
+  and KV-cache budgeting to embeddings, wake-word models, MCP, and the
+  macOS permission maze. Read this to *learn* the codebase.
 
 ## What it can do
 

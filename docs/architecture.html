@@ -45,7 +45,8 @@
 </div>
 
 <h2>Module &amp; dependency graph</h2>
-<p class="note">Drag nodes around · scroll to zoom · <b>click any node</b> for its methods and role. Colors group the subsystems.</p>
+<p class="note">Drag nodes anywhere — they stay where you put them (physics freezes after the initial layout) · scroll to zoom · <b>click any node</b> for its methods and role.
+<button id="relayout" style="margin-left:10px;background:#20242e;color:#e6e6e6;border:1px solid #2a2f3a;border-radius:6px;padding:4px 10px;cursor:pointer">↺ re-run layout</button></p>
 <div class="legend">
   <span><i class="dot" style="background:var(--blue)"></i>entry / core loop</span>
   <span><i class="dot" style="background:var(--purple)"></i>memory &amp; learning</span>
@@ -141,6 +142,16 @@ const INFO = {
  gemma:["gemma4 8B","Vision (and audio) capable — reads food photos and camera frames. Was already installed; zero download."],
  db:["~/.jarvis/memory.db","messages · facts · facts_archive · kv (persona) · digest_seen · meals · checkins · workouts"],
 };
+// Freeze physics once the initial layout settles, so dragged nodes STAY
+// where you put them instead of the whole spring network tugging back.
+const freeze = () => net.setOptions({ physics: false });
+net.once("stabilizationIterationsDone", freeze);
+document.getElementById("relayout").onclick = () => {
+  net.setOptions({ physics: { enabled: true, barnesHut: { gravitationalConstant: -2600, springLength: 130 } } });
+  net.stabilize(250);
+  net.once("stabilizationIterationsDone", freeze);
+};
+
 net.on("click", p => {
   const el = document.getElementById("info");
   if (p.nodes.length && INFO[p.nodes[0]]) {
