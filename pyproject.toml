@@ -10,6 +10,7 @@ dependencies = [
     "mcp>=1.28.1",
     "mlx-whisper>=0.4.3",
     "ollama>=0.5",
+    "openwakeword>=0.4.0",
     "pyobjc-framework-eventkit>=12.2.1",
     "rich>=13.0",
     "sounddevice>=0.5.5",

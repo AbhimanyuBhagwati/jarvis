@@ -31,6 +31,11 @@ def main() -> None:
     )
     parser.add_argument("-c", "--command", help="run a single message and exit")
     parser.add_argument("-m", "--model", help="override the model from config.toml")
+    parser.add_argument(
+        "--wake",
+        action="store_true",
+        help="voice mode: hands-free 'hey jarvis' activation instead of push-to-talk",
+    )
     args = parser.parse_args()
 
     config = Config.load()
@@ -94,11 +99,11 @@ def main() -> None:
     def confirm(name: str, tool_args: dict[str, Any]) -> bool:
         return Confirm.ask(f"[yellow]Allow {name}?[/yellow]", default=False)
 
-    agent = Agent(config, llm, on_text=on_text, on_tool=on_tool, confirm=confirm)
-
     if args.action == "voice":
-        _voice_loop(agent, config, llm)
+        _voice_loop(config, llm, args.wake, on_tool, confirm)
         return
+
+    agent = Agent(config, llm, on_text=on_text, on_tool=on_tool, confirm=confirm)
 
     if args.command:
         agent.run_turn(args.command)
@@ -138,18 +143,36 @@ def main() -> None:
     _update_memory(llm)
 
 
-def _voice_loop(agent: Agent, config: Config, llm: LLM) -> None:
-    from .voice import VoiceIO
+def _voice_loop(config: Config, llm: LLM, wake: bool, on_tool, confirm) -> None:
+    from .voice import SpeechStreamer, VoiceIO
 
     vio = VoiceIO(config)
-    console.print(
-        f"[bold]{config.name}[/bold] voice mode — ⏎ to talk, ⏎ again to stop, Ctrl-C to quit."
-    )
+    streamer: dict = {"current": None}
+
+    def on_text(chunk: str) -> None:
+        print(chunk, end="", flush=True)
+        if streamer["current"] is not None:
+            streamer["current"].feed(chunk)
+
+    agent = Agent(config, llm, on_text=on_text, on_tool=on_tool, confirm=confirm)
+    if wake:
+        console.print(
+            f"[bold]{config.name}[/bold] listening — say [bold]\"hey jarvis\"[/bold], Ctrl-C to quit."
+        )
+    else:
+        console.print(
+            f"[bold]{config.name}[/bold] voice mode — ⏎ to talk, ⏎ again to stop, Ctrl-C to quit."
+        )
     while True:
         try:
-            console.input("\n[dim]⏎ to talk[/dim]")
-            console.print("[red]● recording — ⏎ to stop[/red]")
-            heard = vio.listen()
+            if wake:
+                vio.wait_for_wake()
+                console.print("\n[red]● listening…[/red]")
+                heard = vio.listen_until_silence()
+            else:
+                console.input("\n[dim]⏎ to talk[/dim]")
+                console.print("[red]● recording — ⏎ to stop[/red]")
+                heard = vio.listen()
         except (KeyboardInterrupt, EOFError):
             print()
             break
@@ -158,22 +181,16 @@ def _voice_loop(agent: Agent, config: Config, llm: LLM) -> None:
             continue
         console.print(f"[bold cyan]you ▸ [/bold cyan]{heard}")
         console.print(f"[bold magenta]{config.name.lower()} ▸ [/bold magenta]", end="")
-        start = len(agent.messages)
+        streamer["current"] = SpeechStreamer(vio)
         try:
             agent.run_turn(heard)
+            streamer["current"].finish()
         except KeyboardInterrupt:
+            streamer["current"].cancel()
             console.print("\n[dim]interrupted[/dim]")
+        finally:
+            streamer["current"] = None
         print()
-        # Speak only what the assistant actually said this turn.
-        reply = " ".join(
-            m["content"]
-            for m in agent.messages[start:]
-            if m["role"] == "assistant" and m.get("content")
-        )
-        try:
-            vio.speak(reply)
-        except Exception as e:
-            console.print(f"[dim]tts failed: {e}[/dim]")
     _update_memory(llm)
 
 
