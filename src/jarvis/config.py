@@ -39,6 +39,7 @@ class Config:
     follow_up_seconds: float = 8.0
     barge_in: bool = True
     keep_alive: str = "-1"
+    ui_port: int = 8765
     city: str = ""
     suggest_weekday: int = 5
     suggest_hour: int = 17

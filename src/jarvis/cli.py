@@ -24,11 +24,11 @@ def main() -> None:
     parser.add_argument(
         "action",
         nargs="?",
-        choices=["agent", "digest", "reflect", "schedule", "suggest", "voice"],
+        choices=["agent", "digest", "reflect", "schedule", "suggest", "ui", "voice"],
         help="agent <name>: talk to a specialist agent; digest: build the morning "
         "digest now; reflect: consolidate memory and refresh the persona; suggest: "
-        "movies/shows/events picks; schedule: install all recurring jobs; voice: "
-        "push-to-talk conversation",
+        "movies/shows/events picks; schedule: install all recurring jobs; ui: open "
+        "the web interface; voice: push-to-talk conversation",
     )
     parser.add_argument("target", nargs="?", help="specialist name for the agent action")
     parser.add_argument("-c", "--command", help="run a single message and exit")
@@ -72,6 +72,19 @@ def main() -> None:
     def on_text(chunk: str) -> None:
         print(chunk, end="", flush=True)
 
+    if args.action == "ui":
+        import threading
+        import webbrowser
+
+        import uvicorn
+
+        from .server import app as web_app
+
+        url = f"http://127.0.0.1:{config.ui_port}"
+        console.print(f"[bold]{config.name}[/bold] web UI → [cyan]{url}[/cyan]  (Ctrl-C to stop)")
+        threading.Timer(1.2, webbrowser.open, args=[url]).start()
+        uvicorn.run(web_app, host="127.0.0.1", port=config.ui_port, log_level="warning")
+        return
     if args.action == "schedule":
         from .scheduler import install
 

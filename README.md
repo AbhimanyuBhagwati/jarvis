@@ -64,6 +64,7 @@ All commands:
 
 | Command | What |
 |---|---|
+| `jarvis ui` | web interface at localhost:8765 — chat, agent/model switching, tool + memory viewer |
 | `jarvis` | text chat REPL (`/tools`, `/reset`, `/quit`) |
 | `jarvis -c "…"` | one-shot message |
 | `jarvis voice` | push-to-talk voice (⏎ to start/stop) |

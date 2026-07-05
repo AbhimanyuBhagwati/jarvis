@@ -73,7 +73,9 @@ class Memory:
         self.client = client
         self.embed_model = embed_model
         db_path.parent.mkdir(parents=True, exist_ok=True)
-        self.db = sqlite3.connect(db_path)
+        # check_same_thread=False: web-UI turns run in worker threads; the
+        # bundled SQLite is serialized, so sharing one connection is safe.
+        self.db = sqlite3.connect(db_path, check_same_thread=False)
         self.db.executescript(_SCHEMA)
         self.session_id = uuid.uuid4().hex[:12]
 

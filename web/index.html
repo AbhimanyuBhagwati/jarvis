@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jarvis</title>
+<style>
+  :root { --bg:#0e1014; --panel:#151821; --line:#252a36; --text:#e8eaf0; --dim:#8b93a7;
+          --accent:#6ea8fe; --green:#4ade80; --amber:#fbbf24; --user:#1d2635; --bot:#161b26; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text);
+         font:15px/1.6 -apple-system,"Segoe UI",sans-serif; height:100vh; display:flex; }
+  aside { width:280px; min-width:280px; background:var(--panel); border-right:1px solid var(--line);
+          padding:20px 16px; display:flex; flex-direction:column; gap:18px; overflow-y:auto; }
+  .logo { font-size:20px; font-weight:700; letter-spacing:.4px; }
+  .logo small { display:block; color:var(--dim); font-weight:400; font-size:12px; }
+  label { font-size:11px; text-transform:uppercase; letter-spacing:.8px; color:var(--dim); display:block; margin-bottom:6px; }
+  select { width:100%; background:#0f1219; color:var(--text); border:1px solid var(--line);
+           border-radius:8px; padding:8px 10px; font-size:14px; }
+  .stats { display:flex; gap:8px; }
+  .stat { flex:1; background:#0f1219; border:1px solid var(--line); border-radius:8px; padding:8px; text-align:center; }
+  .stat b { display:block; font-size:17px; } .stat span { font-size:11px; color:var(--dim); }
+  details { border:1px solid var(--line); border-radius:8px; padding:8px 10px; background:#0f1219; }
+  summary { cursor:pointer; font-size:13px; color:var(--dim); }
+  .toollist, .factlist { font-size:12.5px; margin:8px 0 0; padding:0; list-style:none; max-height:220px; overflow-y:auto; }
+  .toollist li { padding:3px 0; color:var(--dim); } .toollist b { color:var(--text); font-weight:500; }
+  .factlist li { padding:4px 0; border-top:1px solid var(--line); color:var(--dim); }
+  .gate { color:var(--amber); }
+  .voice-note { font-size:12px; color:var(--dim); border:1px dashed var(--line); border-radius:8px; padding:8px 10px; }
+  main { flex:1; display:flex; flex-direction:column; }
+  #chat { flex:1; overflow-y:auto; padding:28px 8vw; }
+  .msg { max-width:760px; margin:0 auto 14px; padding:12px 16px; border-radius:12px; white-space:pre-wrap; }
+  .msg.user { background:var(--user); border:1px solid #2b3850; margin-left:auto; max-width:70%; }
+  .msg.bot  { background:var(--bot); border:1px solid var(--line); }
+  .msg .who { font-size:11px; color:var(--dim); text-transform:uppercase; letter-spacing:.8px; margin-bottom:4px; }
+  .toolchip { max-width:760px; margin:0 auto 10px; font-size:12.5px; color:var(--dim);
+              background:#12161f; border:1px solid var(--line); border-radius:8px; padding:6px 12px; font-family:ui-monospace,monospace; }
+  .confirm { max-width:760px; margin:0 auto 12px; background:#251d0d; border:1px solid #6b5416; border-radius:10px; padding:12px 16px; }
+  .confirm button { margin:8px 8px 0 0; padding:6px 16px; border-radius:8px; border:1px solid var(--line); cursor:pointer; font-size:14px; }
+  .confirm .yes { background:var(--green); color:#052; border:none; font-weight:600; }
+  .confirm .no { background:transparent; color:var(--text); }
+  footer { padding:14px 8vw 22px; border-top:1px solid var(--line); background:var(--panel); }
+  .inputrow { max-width:760px; margin:0 auto; display:flex; gap:10px; }
+  #box { flex:1; background:#0f1219; color:var(--text); border:1px solid var(--line); border-radius:12px;
+         padding:12px 14px; font-size:15px; resize:none; height:48px; font-family:inherit; }
+  #send { background:var(--accent); color:#0a1a33; border:none; border-radius:12px; padding:0 22px;
+          font-size:15px; font-weight:600; cursor:pointer; }
+  #send:disabled { opacity:.45; cursor:default; }
+  .thinking { color:var(--dim); font-size:13px; }
+</style>
+</head>
+<body>
+
+<aside>
+  <div class="logo" id="logo">Jarvis<small>local personal assistant</small></div>
+  <div>
+    <label>agent</label>
+    <select id="agentSel"></select>
+  </div>
+  <div>
+    <label>model</label>
+    <select id="modelSel"></select>
+  </div>
+  <div class="stats">
+    <div class="stat"><b id="stTools">–</b><span>tools</span></div>
+    <div class="stat"><b id="stMem">–</b><span>memories</span></div>
+  </div>
+  <details><summary>tools</summary><ul class="toollist" id="toolList"></ul></details>
+  <details><summary>memory</summary><ul class="factlist" id="factList"></ul></details>
+  <div class="voice-note">🎙 Voice in the browser is coming — for now, voice lives in the terminal: <b>uv&nbsp;run&nbsp;jarvis&nbsp;voice&nbsp;--wake</b></div>
+</aside>
+
+<main>
+  <div id="chat"></div>
+  <footer>
+    <div class="inputrow">
+      <textarea id="box" placeholder="Message Jarvis…  (Enter to send, Shift+Enter for newline)"></textarea>
+      <button id="send">Send</button>
+    </div>
+  </footer>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+let ws = null, currentBot = null, botName = "jarvis";
+
+async function boot() {
+  const st = await (await fetch("/api/status")).json();
+  botName = st.name.toLowerCase();
+  $("logo").firstChild.textContent = st.name;
+  $("stTools").textContent = st.tools;
+  $("stMem").textContent = st.memories;
+  $("agentSel").innerHTML = st.agents.map(a => `<option>${a}</option>`).join("");
+  const md = await (await fetch("/api/models")).json();
+  $("modelSel").innerHTML = md.models.map(m =>
+    `<option ${m === st.model ? "selected" : ""}>${m}</option>`).join("");
+  const tl = await (await fetch("/api/tools")).json();
+  $("toolList").innerHTML = tl.tools.map(t =>
+    `<li><b>${t.name}</b>${t.gated ? ' <span class="gate">🔒</span>' : ""}${t.owner !== "main" ? ` <i>(${t.owner})</i>` : ""}</li>`).join("");
+  const mem = await (await fetch("/api/memory")).json();
+  $("factList").innerHTML = mem.facts.map(f => `<li>${f}</li>`).join("") || "<li>(empty)</li>";
+  connect();
+}
+
+function connect() {
+  if (ws) ws.close();
+  const agent = $("agentSel").value || "main";
+  ws = new WebSocket(`ws://${location.host}/ws?agent=${agent}`);
+  ws.onmessage = e => handle(JSON.parse(e.data));
+  ws.onclose = () => setTimeout(() => { if (ws.readyState === 3) connect(); }, 800);
+}
+
+function add(cls, html) {
+  const d = document.createElement("div");
+  d.className = cls; d.innerHTML = html;
+  $("chat").appendChild(d);
+  $("chat").scrollTop = $("chat").scrollHeight;
+  return d;
+}
+
+function handle(ev) {
+  if (ev.type === "text") {
+    if (!currentBot) currentBot = add("msg bot", `<div class="who">${botName}</div><span></span>`);
+    currentBot.querySelector("span").textContent += ev.chunk;
+    $("chat").scrollTop = $("chat").scrollHeight;
+  } else if (ev.type === "tool") {
+    currentBot = null;
+    const args = Object.entries(ev.args).map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(", ");
+    add("toolchip", `⚙ ${ev.name}(${args})`);
+  } else if (ev.type === "confirm") {
+    const c = add("confirm", `<b>${ev.name}</b> wants to run — allow?<br>` +
+      `<button class="yes">Allow</button><button class="no">Deny</button>`);
+    c.querySelector(".yes").onclick = () => { ws.send(JSON.stringify({type:"confirm_reply", id:ev.id, ok:true})); c.remove(); };
+    c.querySelector(".no").onclick  = () => { ws.send(JSON.stringify({type:"confirm_reply", id:ev.id, ok:false})); c.remove(); };
+  } else if (ev.type === "error") {
+    add("msg bot", `<div class="who">error</div>${ev.message}`);
+  } else if (ev.type === "done") {
+    currentBot = null;
+    $("send").disabled = false;
+    fetch("/api/memory").then(r => r.json()).then(m => {
+      $("stMem").textContent = m.facts.length;
+      $("factList").innerHTML = m.facts.map(f => `<li>${f}</li>`).join("") || "<li>(empty)</li>";
+    });
+  }
+}
+
+function send() {
+  const text = $("box").value.trim();
+  if (!text || !ws || ws.readyState !== 1) return;
+  add("msg user", `<div class="who">you</div>` + text.replace(/</g, "&lt;"));
+  ws.send(JSON.stringify({ type: "chat", text }));
+  $("box").value = "";
+  $("send").disabled = true;
+  currentBot = null;
+}
+
+$("send").onclick = send;
+$("box").addEventListener("keydown", e => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); }
+});
+$("agentSel").onchange = () => { $("chat").innerHTML = ""; connect(); };
+$("modelSel").onchange = async () => {
+  await fetch("/api/config", { method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({ model: $("modelSel").value }) });
+  $("chat").innerHTML = ""; connect();
+  add("msg bot", `<div class="who">system</div>model switched to ${$("modelSel").value}`);
+};
+
+boot();
+</script>
+</body>
+</html>
