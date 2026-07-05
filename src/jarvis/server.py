@@ -13,12 +13,13 @@ Design notes for contributors:
 from __future__ import annotations
 
 import asyncio
+import secrets
 import threading
 import uuid
 from pathlib import Path
 
 import tomlkit
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 
 from .agent import Agent
@@ -30,6 +31,32 @@ from .tools import REGISTRY
 
 app = FastAPI(title="Jarvis", version="0.1.0")
 WEB_DIR = Path(__file__).resolve().parents[2] / "web"
+
+
+def ui_token() -> str:
+    """Auto-generated shared secret; shown by `jarvis ui`, entered once per
+    browser. Matters most when binding beyond localhost."""
+    path = Path(Config.load().data_dir).expanduser() / "ui-token"
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(secrets.token_urlsafe(24))
+        path.chmod(0o600)
+    return path.read_text().strip()
+
+
+def require_auth(request: Request) -> None:
+    if request.headers.get("authorization", "") != f"Bearer {ui_token()}":
+        raise HTTPException(status_code=401, detail="unauthorized")
+
+
+AUTH = [Depends(require_auth)]
+
+
+@app.post("/api/login")
+async def login(body: dict):
+    if secrets.compare_digest(str(body.get("token", "")), ui_token()):
+        return {"ok": True}
+    raise HTTPException(status_code=401, detail="wrong token")
 
 _llm: LLM | None = None
 _llm_lock = threading.Lock()
@@ -58,7 +85,7 @@ async def index():
     return FileResponse(WEB_DIR / "index.html")
 
 
-@app.get("/api/status")
+@app.get("/api/status", dependencies=AUTH)
 async def status():
     cfg = Config.load()
     mem = get_memory()
@@ -72,7 +99,7 @@ async def status():
     }
 
 
-@app.get("/api/models")
+@app.get("/api/models", dependencies=AUTH)
 async def models():
     import ollama
 
@@ -81,7 +108,7 @@ async def models():
     return {"models": sorted(m.model for m in listed if m.model)}
 
 
-@app.get("/api/tools")
+@app.get("/api/tools", dependencies=AUTH)
 async def tools():
     cfg = Config.load()
     main = set(generalist_tool_names(cfg) or REGISTRY)
@@ -102,13 +129,13 @@ async def tools():
     }
 
 
-@app.get("/api/memory")
+@app.get("/api/memory", dependencies=AUTH)
 async def memory():
     mem = get_memory()
     return {"facts": mem.all_facts(), "persona": mem.get_kv("persona") or ""}
 
 
-@app.post("/api/config")
+@app.post("/api/config", dependencies=AUTH)
 async def update_config(body: dict):
     global _llm
     path = ROOT / "config.toml"
@@ -127,6 +154,10 @@ async def update_config(body: dict):
 @app.websocket("/ws")
 async def ws_chat(sock: WebSocket):
     await sock.accept()
+    if not secrets.compare_digest(sock.query_params.get("token", ""), ui_token()):
+        await sock.send_json({"type": "error", "message": "unauthorized"})
+        await sock.close(code=4401)
+        return
     agent_name = sock.query_params.get("agent", "main")
     cfg = Config.load()
     llm = _get_llm()

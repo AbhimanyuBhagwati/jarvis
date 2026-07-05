@@ -78,10 +78,11 @@ def main() -> None:
 
         import uvicorn
 
-        from .server import app as web_app
+        from .server import app as web_app, ui_token
 
         url = f"http://127.0.0.1:{config.ui_port}"
         console.print(f"[bold]{config.name}[/bold] web UI → [cyan]{url}[/cyan]  (Ctrl-C to stop)")
+        console.print(f"[dim]access token (first login): [/dim][bold]{ui_token()}[/bold]")
         threading.Timer(1.2, webbrowser.open, args=[url]).start()
         uvicorn.run(web_app, host="127.0.0.1", port=config.ui_port, log_level="warning")
         return
