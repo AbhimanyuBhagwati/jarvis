@@ -20,7 +20,7 @@ from pathlib import Path
 
 import tomlkit
 from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 
 from .agent import Agent
 from .config import ROOT, Config
@@ -149,6 +149,65 @@ async def update_config(body: dict):
     with _llm_lock:
         _llm = None  # rebuilt with new settings on next use
     return {"ok": True, "changed": changed}
+
+
+_voice = None
+_voice_lock = threading.Lock()
+
+
+def _get_voice():
+    global _voice
+    with _voice_lock:
+        if _voice is None:
+            from .voice import VoiceIO
+
+            _voice = VoiceIO(Config.load())
+        return _voice
+
+
+@app.post("/api/transcribe", dependencies=AUTH)
+async def transcribe(request: Request):
+    """Body: 16 kHz mono 16-bit PCM WAV from the browser recorder."""
+    import io
+    import wave as wavmod
+
+    import numpy as np
+
+    data = await request.body()
+    try:
+        with wavmod.open(io.BytesIO(data)) as w:
+            if w.getframerate() != 16000 or w.getnchannels() != 1:
+                raise HTTPException(400, "expected 16kHz mono WAV")
+            pcm = np.frombuffer(w.readframes(w.getnframes()), dtype="<i2")
+    except (wavmod.Error, EOFError) as e:
+        raise HTTPException(400, f"bad wav: {e}") from e
+    audio = pcm.astype("float32") / 32768.0
+    text = await asyncio.to_thread(_get_voice().transcribe, audio)
+    return {"text": text}
+
+
+@app.post("/api/speak", dependencies=AUTH)
+async def speak(body: dict):
+    """Body: {"text": ...} → WAV audio of the reply, markdown stripped."""
+    import io
+    import wave as wavmod
+
+    import numpy as np
+
+    from .voice import speakable
+
+    text = speakable(str(body.get("text", ""))).strip()[:1500]
+    if not text:
+        raise HTTPException(400, "nothing to say")
+    samples, rate = await asyncio.to_thread(_get_voice().synthesize, text)
+    pcm = (np.clip(samples, -1, 1) * 32767).astype("<i2")
+    buf = io.BytesIO()
+    with wavmod.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(pcm.tobytes())
+    return Response(content=buf.getvalue(), media_type="audio/wav")
 
 
 @app.websocket("/ws")

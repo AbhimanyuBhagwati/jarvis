@@ -69,6 +69,43 @@ def test_websocket_rejects_bad_token():
         assert ev["type"] == "error" and "unauthorized" in ev["message"]
 
 
+def test_voice_endpoints_full_loopback():
+    """speak() a phrase over HTTP, feed the audio back into transcribe():
+    exercises Kokoro and Whisper through the real API surface."""
+    import io
+    import wave
+
+    import numpy as np
+
+    r = client.post("/api/speak", headers=AUTH,
+                    json={"text": "The quick brown fox jumps over the lazy dog."})
+    assert r.status_code == 200 and r.headers["content-type"] == "audio/wav"
+    with wave.open(io.BytesIO(r.content)) as w:
+        rate = w.getframerate()
+        pcm = np.frombuffer(w.readframes(w.getnframes()), dtype="<i2")
+    assert len(pcm) > rate  # at least a second of speech
+
+    # resample to the 16 kHz the transcribe endpoint expects
+    audio = pcm.astype("float32") / 32768.0
+    n16 = int(len(audio) * 16000 / rate)
+    a16 = np.interp(np.arange(n16) / 16000, np.arange(len(audio)) / rate, audio)
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(16000)
+        w.writeframes((np.clip(a16, -1, 1) * 32767).astype("<i2").tobytes())
+    r2 = client.post("/api/transcribe", headers=AUTH, content=buf.getvalue())
+    assert r2.status_code == 200
+    text = r2.json()["text"].lower()
+    assert "fox" in text and "dog" in text
+
+
+def test_voice_endpoints_reject_garbage():
+    assert client.post("/api/speak", headers=AUTH, json={"text": ""}).status_code == 400
+    assert client.post("/api/transcribe", headers=AUTH, content=b"notawav").status_code == 400
+
+
 def test_real_uvicorn_serves_websockets():
     """TestClient bypasses uvicorn's network stack, so a missing websockets
     library shipped invisibly once. This runs the real server briefly."""

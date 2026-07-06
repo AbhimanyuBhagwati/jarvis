@@ -50,6 +50,10 @@
   #send { background:var(--accent); color:#fff; border:none; border-radius:12px; padding:0 22px;
           font-size:15px; font-weight:600; cursor:pointer; }
   #send:disabled { opacity:.45; cursor:default; }
+  #mic { background:var(--input); color:var(--text); border:1px solid var(--line);
+         border-radius:12px; padding:0 14px; font-size:17px; cursor:pointer; }
+  #mic.rec { background:#dc2626; border-color:#dc2626; animation:pulse 1.2s infinite; }
+  @keyframes pulse { 50% { opacity:.6; } }
   .thinking { color:var(--dim); font-size:13px; }
   #themeBtn { float:right; background:var(--input); color:var(--text); border:1px solid var(--line);
               border-radius:8px; padding:2px 9px; cursor:pointer; font-size:14px; }
@@ -91,7 +95,10 @@
   </div>
   <details><summary>tools</summary><ul class="toollist" id="toolList"></ul></details>
   <details><summary>memory</summary><ul class="factlist" id="factList"></ul></details>
-  <div class="voice-note">🎙 Voice in the browser is coming — for now, voice lives in the terminal: <b>uv&nbsp;run&nbsp;jarvis&nbsp;voice&nbsp;--wake</b></div>
+  <div class="voice-note">🎤 mic button: click, speak, click to send.<br>
+    <label style="display:flex;gap:6px;align-items:center;margin-top:6px;text-transform:none;font-size:12.5px;cursor:pointer">
+      <input type="checkbox" id="speakChk"> speak replies aloud</label>
+    hands-free wake word still lives in the terminal: <b>jarvis voice --wake</b></div>
 </aside>
 
 <main>
@@ -99,6 +106,7 @@
   <footer>
     <div class="inputrow">
       <textarea id="box" placeholder="Message Jarvis…  (Enter to send, Shift+Enter for newline)"></textarea>
+      <button id="mic" title="hold a thought — click, speak, click again">🎤</button>
       <button id="send">Send</button>
     </div>
   </footer>
@@ -175,6 +183,7 @@ function handle(ev) {
   if (ev.type === "text") {
     if (!currentBot) currentBot = add("msg bot", `<div class="who">${botName}</div><span></span>`);
     currentBot.querySelector("span").textContent += ev.chunk;
+    turnText += ev.chunk;
     $("chat").scrollTop = $("chat").scrollHeight;
   } else if (ev.type === "tool") {
     currentBot = null;
@@ -190,6 +199,8 @@ function handle(ev) {
   } else if (ev.type === "done") {
     currentBot = null;
     $("send").disabled = false;
+    if ($("speakChk").checked) speakReply(turnText);
+    turnText = "";
     api("/api/memory").then(r => r.json()).then(m => {
       $("stMem").textContent = m.facts.length;
       $("factList").innerHTML = m.facts.map(f => `<li>${f}</li>`).join("") || "<li>(empty)</li>";
@@ -218,6 +229,69 @@ $("modelSel").onchange = async () => {
   $("chat").innerHTML = ""; connect();
   add("msg bot", `<div class="who">system</div>model switched to ${$("modelSel").value}`);
 };
+
+// ── voice: record → /api/transcribe → send; optional spoken replies ──
+let recording = false, recStop = null, turnText = "";
+$("speakChk").checked = localStorage.getItem("jarvis_speak") === "1";
+$("speakChk").onchange = () => localStorage.setItem("jarvis_speak", $("speakChk").checked ? "1" : "0");
+
+$("mic").onclick = async () => {
+  if (recording) { recStop(); return; }
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  catch (e) { add("msg bot", `<div class="who">system</div>mic blocked: ${e.message}`); return; }
+  const ctx = new AudioContext();
+  const src = ctx.createMediaStreamSource(stream);
+  const proc = ctx.createScriptProcessor(4096, 1, 1);
+  const chunks = [];
+  proc.onaudioprocess = e => { if (recording) chunks.push(new Float32Array(e.inputBuffer.getChannelData(0))); };
+  src.connect(proc); proc.connect(ctx.destination);
+  recording = true; $("mic").classList.add("rec");
+  recStop = async () => {
+    recording = false; $("mic").classList.remove("rec");
+    proc.disconnect(); src.disconnect(); stream.getTracks().forEach(t => t.stop());
+    const sr = ctx.sampleRate; ctx.close();
+    const audio = resampleTo16k(chunks, sr);
+    if (audio.length < 3200) return;
+    $("box").placeholder = "transcribing…";
+    const r = await api("/api/transcribe", { method: "POST",
+      headers: { "Content-Type": "application/octet-stream" }, body: encodeWav(audio) });
+    $("box").placeholder = "Message Jarvis…  (Enter to send, Shift+Enter for newline)";
+    if (r.ok) { const j = await r.json(); if (j.text) { $("box").value = j.text; send(); } }
+  };
+};
+
+function resampleTo16k(chunks, from) {
+  let n = 0; for (const c of chunks) n += c.length;
+  const flat = new Float32Array(n); let o = 0;
+  for (const c of chunks) { flat.set(c, o); o += c.length; }
+  if (from === 16000) return flat;
+  const out = new Float32Array(Math.floor(n * 16000 / from));
+  for (let i = 0; i < out.length; i++) {
+    const x = i * from / 16000, lo = Math.floor(x), hi = Math.min(lo + 1, n - 1);
+    out[i] = flat[lo] + (flat[hi] - flat[lo]) * (x - lo);
+  }
+  return out;
+}
+
+function encodeWav(f32) {
+  const buf = new ArrayBuffer(44 + f32.length * 2), v = new DataView(buf);
+  const str = (off, s) => { for (let i = 0; i < s.length; i++) v.setUint8(off + i, s.charCodeAt(i)); };
+  str(0, "RIFF"); v.setUint32(4, 36 + f32.length * 2, true); str(8, "WAVEfmt ");
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true);
+  v.setUint16(34, 16, true); str(36, "data"); v.setUint32(40, f32.length * 2, true);
+  for (let i = 0; i < f32.length; i++)
+    v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, f32[i])) * 32767, true);
+  return buf;
+}
+
+async function speakReply(text) {
+  if (!text.trim()) return;
+  const r = await api("/api/speak", { method: "POST",
+    headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) });
+  if (r.ok) new Audio(URL.createObjectURL(await r.blob())).play();
+}
 
 start();
 </script>
