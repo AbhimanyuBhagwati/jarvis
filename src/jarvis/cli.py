@@ -235,6 +235,7 @@ def _voice_loop(
                     stop="silence",
                     on_partial=show_partial,
                     start_timeout=config.follow_up_seconds,
+                    on_speech_start=lambda: console.print("[dim]· hearing you — pause when done[/dim]"),
                 )
                 print("\r\x1b[2K", end="")
                 if not heard:
@@ -244,7 +245,10 @@ def _voice_loop(
                 console.print('\n[dim]waiting for "hey jarvis"…[/dim]')
                 vio.wait_for_wake()
                 console.print("[red]● listening…[/red]")
-                heard = vio.listen(stop="silence", on_partial=show_partial)
+                heard = vio.listen(
+                    stop="silence", on_partial=show_partial,
+                    on_speech_start=lambda: console.print("[dim]· hearing you — pause when done[/dim]"),
+                )
                 print("\r\x1b[2K", end="")
             else:
                 console.input("\n[dim]⏎ to talk[/dim]")
@@ -255,7 +259,7 @@ def _voice_loop(
             print()
             break
         if not heard:
-            console.print("[dim](heard nothing)[/dim]")
+            console.print("[dim](heard nothing — if you were speaking, the mic may be too quiet)[/dim]")
             continue
         console.print(f"[bold cyan]you ▸ [/bold cyan]{heard}")
         console.print(f"[bold magenta]{config.name.lower()} ▸ [/bold magenta]", end="")

@@ -55,12 +55,22 @@ class VoiceIO:
         self.transcribe(np.zeros(3200, dtype=np.float32))
         self._ensure_kokoro()
 
-    def listen(self, stop: str = "enter", on_partial=None, start_timeout: float | None = None) -> str:
+    def listen(
+        self,
+        stop: str = "enter",
+        on_partial=None,
+        start_timeout: float | None = None,
+        on_speech_start=None,
+    ) -> str:
         """Record and transcribe. stop='enter' records until Enter is
-        pressed; stop='silence' stops ~0.9s after speech ends. on_partial
-        receives rolling transcriptions while recording so the user sees
-        their words live. start_timeout gives up (returns "") if speech
-        hasn't begun within that many seconds — used for follow-up windows."""
+        pressed; stop='silence' stops ~0.9s after speech ends, using
+        thresholds calibrated to the live ambient noise floor (fixed
+        thresholds either never trigger in noisy rooms or never start with
+        quiet mics). on_partial receives rolling transcriptions; on
+        speech_start fires once when voice is first detected so the UI can
+        show it. start_timeout gives up (returns "") if speech hasn't begun
+        within that many seconds. Utterances cap at 25s and transcribe
+        whatever was captured rather than discarding it."""
         import numpy as np
         import sounddevice as sd
 
@@ -84,8 +94,11 @@ class VoiceIO:
         partial_every = int(1.5 * SAMPLE_RATE / 1280)
         silence_needed = int(0.9 * SAMPLE_RATE / 1280)
         start_limit = int(start_timeout * SAMPLE_RATE / 1280) if start_timeout else None
+        max_utterance = int(25 * SAMPLE_RATE / 1280)
         quiet = 0
         started = False
+        started_at = 0
+        floor: float | None = None
         last_partial = 0
         with sd.InputStream(
             samplerate=SAMPLE_RATE, channels=1, dtype="float32", blocksize=1280
@@ -97,15 +110,28 @@ class VoiceIO:
                     break
                 if stop == "silence":
                     rms = float(np.sqrt((data**2).mean()))
-                    if rms > 0.02:
+                    # decaying-min noise floor: adapts up slowly, down instantly
+                    floor = rms if floor is None else min(floor * 1.005, max(rms, 1e-4))
+                    speech_thr = max(4.0 * floor, 0.012)
+                    quiet_thr = max(2.5 * floor, 0.008)
+                    if rms > speech_thr:
+                        if not started:
+                            started_at = i
+                            if on_speech_start:
+                                on_speech_start()
                         started = True
                         quiet = 0
                     elif started:
-                        quiet += 1
-                        if quiet >= silence_needed:
-                            break
+                        if rms < quiet_thr:
+                            quiet += 1
+                            if quiet >= silence_needed:
+                                break
+                        else:
+                            quiet = 0
                     elif start_limit and i >= start_limit:
-                        break  # follow-up window expired with no speech
+                        break  # window expired with no speech
+                    if started and i - started_at >= max_utterance:
+                        break  # cap: transcribe what we have
                 if (
                     on_partial
                     and (started or stop == "enter")
