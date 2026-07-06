@@ -16,6 +16,7 @@ dependencies = [
     "rich>=13.0",
     "sounddevice>=0.5.5",
     "tomlkit>=0.15.0",
+    "websockets>=16.0",
     "ytmusicapi>=1.12.1",
 ]
 

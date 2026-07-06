@@ -69,6 +69,33 @@ def test_websocket_rejects_bad_token():
         assert ev["type"] == "error" and "unauthorized" in ev["message"]
 
 
+def test_real_uvicorn_serves_websockets():
+    """TestClient bypasses uvicorn's network stack, so a missing websockets
+    library shipped invisibly once. This runs the real server briefly."""
+    import json
+    import socket
+    import threading
+    import time
+
+    import uvicorn
+    from websockets.sync.client import connect
+
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=8799, log_level="error"))
+    threading.Thread(target=server.run, daemon=True).start()
+    for _ in range(50):
+        try:
+            socket.create_connection(("127.0.0.1", 8799), timeout=0.2).close()
+            break
+        except OSError:
+            time.sleep(0.1)
+    try:
+        with connect("ws://127.0.0.1:8799/ws?agent=main&token=wrong") as ws:
+            ev = json.loads(ws.recv())
+            assert ev["type"] == "error" and "unauthorized" in ev["message"]
+    finally:
+        server.should_exit = True
+
+
 def test_websocket_chat_turn():
     with client.websocket_connect(f"/ws?agent=main&token={ui_token()}") as ws:
         ws.send_json({"type": "chat", "text": "what time is it? one short line"})

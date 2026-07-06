@@ -1,7 +1,7 @@
 # Which Ollama model powers the assistant.
 # qwen3:30b-instruct (2507) is the non-thinking variant — snappy, strong tool
 # calling. qwen3:30b is the thinking variant if you want deeper reasoning.
-model = "qwen3:30b-instruct"
+model = "gemma4:latest"
 
 # Thinking mode, for models that support it (ignored otherwise).
 # false = fast responses; true = deeper reasoning, slower.
